@@ -2,6 +2,7 @@ import { getFeaturedProducts } from "@/lib/actions/products";
 import Hero from "@/components/landing/Hero";
 import FeaturedProducts from "@/components/landing/FeaturedProducts";
 import HowItWorks from "@/components/landing/HowItWorks";
+import StickyCTA from "@/components/landing/StickyCTA";
 import { ShieldCheck, CreditCard } from "lucide-react";
 
 export default async function HomePage() {
@@ -9,7 +10,7 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* 1. HERO COM SIMULADOR MOBILE-FIRST */}
+      {/* 1. HERO COM SIMULADOR MOBILE-FIRST E ANIMAÇÕES APPLE */}
       <Hero />
 
       {/* 2. CATÁLOGO DE DESTAQUES IMEDIATO (2 colunas mobile) */}
@@ -20,6 +21,9 @@ export default async function HomePage() {
 
       {/* 4. Pagamento e confirmação do pedido */}
       <TrustSection />
+
+      {/* 5. CTA FLUTUANTE EM MOBILE QUANDO O HERO SAI DE VISTA */}
+      <StickyCTA />
     </>
   );
 }
