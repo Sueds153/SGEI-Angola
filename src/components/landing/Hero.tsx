@@ -15,8 +15,8 @@ const stores = [
 
 // Trust badges abaixo do CTA
 const badges = [
-  { label: "Pagamento local", sub: "Multicaixa ou banco" },
-  { label: "Sem cartão", sub: "internacional" },
+  { label: "Pagamento em Kwanzas", sub: "Multicaixa Express ou banco" },
+  { label: "Preço final travado", sub: "Sem surpresas na alfândega" },
   { label: "Entrega em Angola", sub: "Luanda e províncias" },
 ];
 
@@ -119,14 +119,37 @@ export default function Hero() {
             willChange: "transform",
           }}
         >
-          {/* Overline — entrada com delay 0 */}
+          {/* Live Activity Pill — Estilo Apple Dynamic Island */}
+          <div
+            className="mb-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-ink-200/90 bg-ink-50/90 px-3 py-1 shadow-sm backdrop-blur-md"
+            style={{
+              opacity: mounted ? 1 : 0,
+              transform: mounted ? "translateY(0)" : "translateY(8px)",
+              transition: "opacity 0.5s cubic-bezier(0.22,1,0.36,1), transform 0.5s cubic-bezier(0.22,1,0.36,1)",
+              transitionDelay: "40ms",
+            }}
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            </span>
+            <span className="text-[11px] font-medium text-ink-700">
+              Voo de carga semanal para Luanda
+            </span>
+            <span className="hidden sm:inline-block h-2.5 w-px bg-ink-300" aria-hidden="true" />
+            <span className="text-[11px] font-semibold text-brand-700">
+              Desalfandegamento 100% tratado
+            </span>
+          </div>
+
+          {/* Overline — entrada com delay */}
           <p
             className="text-xs font-semibold tracking-[0.14em] uppercase text-brand-600 mb-3"
             style={{
               opacity: mounted ? 1 : 0,
               transform: mounted ? "translateY(0)" : "translateY(10px)",
               transition: "opacity 0.6s cubic-bezier(0.22,1,0.36,1), transform 0.6s cubic-bezier(0.22,1,0.36,1)",
-              transitionDelay: "60ms",
+              transitionDelay: "80ms",
             }}
           >
             Importação simples para Angola

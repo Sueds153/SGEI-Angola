@@ -1,8 +1,12 @@
 import { getFeaturedProducts } from "@/lib/actions/products";
 import Hero from "@/components/landing/Hero";
 import FeaturedProducts from "@/components/landing/FeaturedProducts";
+import FlightPathTracker from "@/components/landing/FlightPathTracker";
+import ComparisonSection from "@/components/landing/ComparisonSection";
+import ResellerProfitCalculator from "@/components/landing/ResellerProfitCalculator";
 import HowItWorks from "@/components/landing/HowItWorks";
 import StickyCTA from "@/components/landing/StickyCTA";
+import LiveActivityToast from "@/components/landing/LiveActivityToast";
 import { ShieldCheck, CreditCard } from "lucide-react";
 
 export default async function HomePage() {
@@ -10,20 +14,32 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* 1. HERO COM SIMULADOR MOBILE-FIRST E ANIMAÇÕES APPLE */}
+      {/* 1. HERO COM SIMULADOR MOBILE-FIRST E LIVE ACTIVITY PILL */}
       <Hero />
 
       {/* 2. CATÁLOGO DE DESTAQUES IMEDIATO (2 colunas mobile) */}
       <FeaturedProducts featuredProducts={featured} />
 
-      {/* 3. COMO FUNCIONA (3 passos simples) */}
+      {/* 3. SIMULADOR DE MARGEM E LUCRO PARA REVENDEDORES */}
+      <ResellerProfitCalculator />
+
+      {/* 4. TRAJETO DA CARGA E DESALFANDEGAMENTO TRANSPARENTE */}
+      <FlightPathTracker />
+
+      {/* 5. COMPARADOR: IMPORTAR SOZINHO VS IMPORTEASY */}
+      <ComparisonSection />
+
+      {/* 6. COMO FUNCIONA (3 passos simples) */}
       <HowItWorks />
 
-      {/* 4. Pagamento e confirmação do pedido */}
+      {/* 7. Pagamento e confirmação do pedido */}
       <TrustSection />
 
-      {/* 5. CTA FLUTUANTE EM MOBILE QUANDO O HERO SAI DE VISTA */}
+      {/* 8. CTA FLUTUANTE EM MOBILE */}
       <StickyCTA />
+
+      {/* 9. PROVA SOCIAL HIPERLOCAL EM TEMPO REAL */}
+      <LiveActivityToast />
     </>
   );
 }
