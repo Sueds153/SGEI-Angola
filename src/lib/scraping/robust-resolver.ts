@@ -12,7 +12,7 @@
 
 import { loadPricingConfig, calculatePrice } from "@/lib/pricing";
 import { getActiveProvider } from "@/lib/providers";
-import { resolveAndScrapeUrl } from "@/lib/scraping/url-resolver";
+import { resolveAndScrapeUrl, resolveFinalUrl } from "@/lib/scraping/url-resolver";
 import { extractProductId, isSupportedPlatform } from "@/lib/scraping";
 import { scrapeWithFallback, clearScrapingCache, getCacheStats } from "@/lib/scraping/scraping-service";
 import { scrapeWithFreeFallback } from "@/lib/scraping/free-scraper";
@@ -106,11 +106,11 @@ function getCachedFailure(url: string): { error: string; attempts: number } | nu
 
 function decodeHtmlText(value: string): string {
   return value
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
+    .replace(/&/g, "&")
+    .replace(/"/g, '"')
+    .replace(/'|&apos;/g, "'")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
     .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Number(code)))
     .replace(/&#x([\da-f]+);/gi, (_match, code: string) => String.fromCodePoint(parseInt(code, 16)))
     .trim();
@@ -276,13 +276,8 @@ async function tryInternalCatalog(url: string): Promise<RobustResolveResult | nu
     if (result.status === "found" && result.product) {
       const prod = result.product as any;
       // Catálogo/demo só pode responder quando a plataforma e o ID coincidem.
-      // E nunca intercepta URLs reais com dados de demonstração (externalId DEMO-* ou MOCK)
-      if (
-        prod.source?.toLowerCase() !== requested.platform || 
-        prod.externalId !== requested.id ||
-        String(prod.id).startsWith("demo-") ||
-        String(prod.externalId).startsWith("DEMO-")
-      ) {
+      // O provider de administração também pode procurar por URL parcial.
+      if (prod.source?.toLowerCase() !== requested.platform || prod.externalId !== requested.id) {
         return null;
       }
 
@@ -290,15 +285,7 @@ async function tryInternalCatalog(url: string): Promise<RobustResolveResult | nu
       const price = Number(prod.originalPriceUsd);
       if (!Number.isFinite(price) || price <= 0) return null;
       const validCurrency = (prod.currency === "EUR" || prod.currency === "CNY" || prod.currency === "USD") ? prod.currency : "USD";
-      const breakdown = calculatePrice({
-        productPriceUsd: price,
-        productCurrency: validCurrency,
-        quantity: 1,
-        weightGrams: prod.weightGrams,
-      }, config);
-
-      const rate = validCurrency === "EUR" ? config.exchangeRateEurToAoa :
-                   validCurrency === "CNY" ? config.exchangeRateCnyToAoa : config.exchangeRateUsdToAoa;
+      const breakdown = calculatePrice({ productPriceUsd: price, quantity: 1, weightGrams: prod.weightGrams }, config);
 
       return {
         success: true,
@@ -314,7 +301,7 @@ async function tryInternalCatalog(url: string): Promise<RobustResolveResult | nu
         defaultImage: prod.defaultImage || prod.images?.[0] || null,
         sourceUrl: url,
         estimatedTotalAOA: Math.round(breakdown.totalCents / 100),
-        exchangeRate: Math.round(rate),
+        exchangeRate: config.exchangeRateUsdToAoa,
         serviceFee: Math.round(breakdown.serviceFeeCents / 100),
         logisticsFee: Math.round(breakdown.logisticsFeeCents / 100),
         deliveryFee: Math.round(breakdown.deliveryFeeCents / 100),
@@ -407,12 +394,6 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
           logisticsFee: Math.round(breakdown.logisticsFeeCents / 100),
           deliveryFee: Math.round(breakdown.deliveryFeeCents / 100),
           estimatedDays: 18,
-          ...((parsed as any).vintedBasePrice ? {
-            vintedBasePrice: (parsed as any).vintedBasePrice,
-            vintedProtectionFee: (parsed as any).vintedProtectionFee,
-            vintedTotalPrice: (parsed as any).vintedTotalPrice,
-            hasBuyerProtection: true,
-          } : {}),
           attempts,
           fallbackUsed: "free_scraper",
         };
@@ -486,12 +467,6 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
           logisticsFee: Math.round(breakdown.logisticsFeeCents / 100),
           deliveryFee: Math.round(breakdown.deliveryFeeCents / 100),
           estimatedDays: 18,
-          ...((parsed as any).vintedBasePrice ? {
-            vintedBasePrice: (parsed as any).vintedBasePrice,
-            vintedProtectionFee: (parsed as any).vintedProtectionFee,
-            vintedTotalPrice: (parsed as any).vintedTotalPrice,
-            hasBuyerProtection: true,
-          } : {}),
           attempts,
           fallbackUsed: "premium_scraper",
         };
@@ -714,32 +689,36 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
   }
   
   const allAttempts: ResolutionAttempt[] = [];
+
+  // Resolve a URL final (segue redirects) - crucial para AliExpress onde o ID muda
+  // ex: aliexpress.us/item/3256812288588680.html → pt.aliexpress.com/item/1005012474903432.html
+  const finalUrl = await resolveFinalUrl(url);
+
+  // CAMADA 1: Catálogo interno (instantâneo) - usa URL final para ID canônico
+  const internalResult = await tryInternalCatalog(finalUrl);
+  if (internalResult) return { ...internalResult, sourceUrl: url };
   
-  // CAMADA 1: Catálogo interno (instantâneo)
-  const internalResult = await tryInternalCatalog(url);
-  if (internalResult) return internalResult;
-  
-  // CAMADA 2: Scraping direto (mais confiável para AliExpress/Shein)
-  const directResult = await tryDirectScraping(url, platform.toUpperCase());
+  // CAMADA 2: Scraping direto (mais confiável para AliExpress/Shein) - usa URL final
+  const directResult = await tryDirectScraping(finalUrl, platform.toUpperCase());
   if (directResult) {
-    if (directResult.status === "found") return directResult;
+    if (directResult.status === "found") return { ...directResult, sourceUrl: url };
     // Se rate limited ou blocked, retorna imediatamente para não insistir
     if (directResult.status === "rate_limited" || directResult.status === "blocked") {
       recordFailure(url, directResult.error || "Unknown error");
-      return directResult;
+      return { ...directResult, sourceUrl: url };
     }
     allAttempts.push(...(directResult.attempts || []));
   }
   
-  // CAMADA 3: Resolvedor universal (OpenGraph, JSON-LD)
-  const universalResult = await tryUniversalResolver(url);
+  // CAMADA 3: Resolvedor universal (OpenGraph, JSON-LD) - usa URL final
+  const universalResult = await tryUniversalResolver(finalUrl);
   if (universalResult) {
     // O resolver universal baseia-se em OpenGraph/regex sem validar o ID do
     // artigo. Para estes marketplaces seria suficiente para voltar a mostrar
     // recomendações como se fossem o produto pedido.
     const requiresProductIdentity = platform === "shein" || platform === "aliexpress";
     if (universalResult.success && universalResult.status === "found" && !requiresProductIdentity) {
-      return universalResult;
+      return { ...universalResult, sourceUrl: url };
     }
     allAttempts.push(...(universalResult.attempts || []));
   }
