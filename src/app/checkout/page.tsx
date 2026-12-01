@@ -50,13 +50,13 @@ export default async function CheckoutPage({
   }
 
   return (
-    <Container className="py-6 md:py-10">
-      <nav className="text-xs text-ink-500 mb-4">
+    <Container className="py-5 md:py-10">
+      <nav className="text-xs text-ink-500 mb-3 sm:mb-4">
         <Link href="/" className="hover:text-primary-600">Início</Link>
         <span className="mx-1.5">/</span>
         <span className="text-ink-700">Checkout</span>
       </nav>
-      <h1 className="text-2xl md:text-3xl font-bold text-ink-900 mb-6">Finalizar pedido</h1>
+      <h1 className="text-2xl md:text-3xl font-bold text-ink-900 mb-4 sm:mb-6">Finalizar pedido</h1>
       <CheckoutFlow prefill={prefill} />
     </Container>
   );

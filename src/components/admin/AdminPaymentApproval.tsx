@@ -59,7 +59,9 @@ export function AdminPaymentApproval({
     }
   };
 
-  const isPdf = proofUrl?.toLowerCase().endsWith(".pdf");
+  const isPdf =
+    proofUrl?.toLowerCase().includes(".pdf") ||
+    proofUrl?.toLowerCase().includes("type=pdf");
 
   return (
     <div className="mt-4 pt-4 border-t border-ink-100 space-y-3">

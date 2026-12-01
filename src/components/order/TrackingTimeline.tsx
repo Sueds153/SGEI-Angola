@@ -62,8 +62,8 @@ export function TrackingTimeline({ events }: { events: TrackingEvent[] }) {
     lastStatus === "REFUNDED";
 
   return (
-    <Card className="p-6 md:p-8 rounded-3xl">
-      <h3 className="font-semibold text-ink-900 text-lg mb-6">Acompanhamento</h3>
+    <Card className="p-4 sm:p-6 md:p-8 rounded-2xl">
+      <h3 className="font-semibold text-ink-900 text-lg mb-5 sm:mb-6">Acompanhamento</h3>
       {publicEvents.length === 0 ? (
         <p className="text-sm text-ink-500">Ainda não há atualizações.</p>
       ) : (

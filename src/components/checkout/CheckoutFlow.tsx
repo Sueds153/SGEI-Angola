@@ -248,19 +248,19 @@ export function CheckoutFlow({ prefill }: { prefill: Prefill | null }) {
 
   if (!prefill && cartItems.length === 0) {
     return (
-      <Card className="p-8 sm:p-12 text-center max-w-xl mx-auto rounded-3xl">
-        <div className="w-16 h-16 rounded-full bg-brand-50 text-brand-600 grid place-items-center mx-auto mb-4">
-          <Package className="w-8 h-8" />
+      <Card className="p-5 sm:p-10 text-center max-w-xl mx-auto rounded-2xl">
+        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-brand-50 text-brand-600 grid place-items-center mx-auto mb-4">
+          <Package className="w-7 h-7 sm:w-8 sm:h-8" />
         </div>
         <h2 className="text-xl sm:text-2xl font-bold text-ink-900">A tua Mala Coletiva está vazia</h2>
         <p className="mt-2 text-sm text-ink-600 leading-relaxed max-w-md mx-auto">
           Ainda não adicionaste nenhum artigo à tua encomenda. Cola o link de uma peça da SHEIN ou explora o nosso catálogo para comprar em Kwanzas.
         </p>
         <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/importar" className="px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm transition">
+          <Link href="/importar" className="min-h-11 inline-flex items-center justify-center px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition">
             Colar Link da SHEIN
           </Link>
-          <Link href="/produtos" className="px-5 py-3 rounded-xl border border-ink-300 hover:bg-ink-50 text-ink-800 font-bold text-sm transition">
+          <Link href="/produtos" className="min-h-11 inline-flex items-center justify-center px-5 py-3 rounded-xl border border-ink-300 hover:bg-ink-50 text-ink-800 font-semibold text-sm transition">
             Ver Catálogo
           </Link>
         </div>
@@ -270,10 +270,10 @@ export function CheckoutFlow({ prefill }: { prefill: Prefill | null }) {
 
   return (
     <div className="grid lg:grid-cols-[1.4fr_1fr] gap-5 md:gap-8 lg:gap-10">
-      <div className="space-y-5 order-2 lg:order-1">
+      <div className="space-y-4 sm:space-y-5 order-2 lg:order-1">
         <Stepper step={step} />
 
-        <Card className="p-6 md:p-8 rounded-3xl">
+        <Card className="p-4 sm:p-6 md:p-8 rounded-2xl">
           {step === 1 && (
             <Step1
               name={name} setName={setName}
@@ -325,7 +325,7 @@ export function CheckoutFlow({ prefill }: { prefill: Prefill | null }) {
 
       {/* Resumo */}
       <aside className="lg:sticky lg:top-24 order-1 lg:order-2 h-fit">
-        <Card className="p-4 sm:p-6 rounded-3xl">
+        <Card className="p-4 sm:p-6 rounded-2xl">
           <div className="flex items-center justify-between pb-3 border-b border-ink-100">
             <h3 className="font-semibold text-ink-900 text-lg">Resumo</h3>
             {isCartCheckout && (
@@ -455,24 +455,24 @@ function Stepper({ step }: { step: Step }) {
     { n: 3, label: "Pagamento" },
   ];
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       {steps.map((s, i) => {
         const active = step === s.n;
         const done = step > s.n;
         return (
-          <div key={s.n} className="flex items-center flex-1 gap-2">
+          <div key={s.n} className="flex items-center flex-1 gap-1.5 sm:gap-2 min-w-0">
             <div
               className={
-                "h-7 w-7 rounded-full grid place-items-center text-xs font-semibold transition " +
+                "h-7 w-7 shrink-0 rounded-full grid place-items-center text-xs font-semibold transition " +
                 (done ? "bg-ink-900 text-white" : active ? "bg-ink-900 text-white" : "bg-ink-100 text-ink-400")
               }
             >
               {done ? <CheckCheck className="h-3.5 w-3.5" /> : s.n}
             </div>
-            <span className={"text-sm font-medium " + (active || done ? "text-ink-900" : "text-ink-400")}>
+            <span className={"text-xs sm:text-sm font-medium truncate " + (active || done ? "text-ink-900" : "text-ink-400")}>
               {s.label}
             </span>
-            {i < steps.length - 1 && <div className={"flex-1 h-px " + (step > s.n ? "bg-ink-900" : "bg-ink-200")} />}
+            {i < steps.length - 1 && <div className={"flex-1 min-w-2 h-px " + (step > s.n ? "bg-ink-900" : "bg-ink-200")} />}
           </div>
         );
       })}
@@ -491,10 +491,10 @@ function Step1(props: any) {
         <Input label="Telefone *" value={props.phone} onChange={(e: any) => props.setPhone(e.target.value)} placeholder="923 456 789" />
         <Input label="WhatsApp" value={props.whatsapp} onChange={(e: any) => props.setWhatsapp(e.target.value)} placeholder="Se diferente do telefone" />
       </div>
-      <div className="mt-8 flex flex-col-reverse sm:flex-row sm:justify-between gap-2">
-        <Button variant="secondary" size="lg" onClick={props.onBack} className="sm:w-auto w-full">Voltar</Button>
-        <Button size="lg" onClick={props.onNext} className="sm:w-auto w-full">
-          Continuar para entrega <ChevronRight className="h-4 w-4" />
+      <div className="mt-8 flex flex-col-reverse sm:flex-row sm:justify-between gap-2.5">
+        <Button variant="secondary" rounded="lg" size="lg" onClick={props.onBack} className="sm:w-auto w-full">Voltar</Button>
+        <Button variant="brand" rounded="lg" size="lg" onClick={props.onNext} className="sm:w-auto w-full font-semibold">
+          Continuar para entrega <ChevronRight className="h-4 w-4 shrink-0" />
         </Button>
       </div>
     </div>
@@ -521,10 +521,10 @@ function Step2(props: any) {
         <Input label="Ponto de referência" value={props.referencePoint} onChange={(e: any) => props.setReferencePoint(e.target.value)} placeholder="Ex: junto ao mercado" />
         <Textarea label="Instruções para o estafeta" value={props.instructions} onChange={(e: any) => props.setInstructions(e.target.value)} placeholder="Ex: ligar antes de chegar" />
       </div>
-      <div className="mt-8 flex flex-col-reverse sm:flex-row justify-between gap-2">
-        <Button variant="secondary" size="lg" onClick={props.onBack} className="sm:w-auto w-full">Voltar</Button>
-        <Button size="lg" onClick={props.onNext} className="sm:w-auto w-full">
-          Ver opções de pagamento <ChevronRight className="h-4 w-4" />
+      <div className="mt-8 flex flex-col-reverse sm:flex-row justify-between gap-2.5">
+        <Button variant="secondary" rounded="lg" size="lg" onClick={props.onBack} className="sm:w-auto w-full">Voltar</Button>
+        <Button variant="brand" rounded="lg" size="lg" onClick={props.onNext} className="sm:w-auto w-full font-semibold">
+          Ver opções de pagamento <ChevronRight className="h-4 w-4 shrink-0" />
         </Button>
       </div>
     </div>
@@ -570,7 +570,7 @@ function Step3(props: any) {
             Para podermos calcular o valor estimado, indica o preço e moeda do produto que viste no site.
             O valor final será confirmado antes do pagamento.
           </Alert>
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select
               label="Moeda"
               value={props.productCurrency}
@@ -593,12 +593,12 @@ function Step3(props: any) {
         </div>
       )}
 
-      <div className="mt-5 space-y-2">
+      <div className="mt-5 space-y-2.5">
         {methods.map((m) => (
           <label
             key={m.id}
             className={
-              "flex items-start gap-3 p-4 rounded-2xl cursor-pointer ring-1 transition " +
+              "flex items-start gap-3 p-3.5 sm:p-4 rounded-xl cursor-pointer ring-1 transition " +
               (props.paymentMethod === m.id
                 ? "bg-brand-50/60 ring-brand-600"
                 : "bg-white ring-ink-200 hover:ring-ink-300")
@@ -610,18 +610,18 @@ function Step3(props: any) {
               value={m.id}
               checked={props.paymentMethod === m.id}
               onChange={() => props.setPaymentMethod(m.id)}
-              className="mt-1 accent-brand-600"
+              className="mt-1 shrink-0 accent-brand-600"
             />
-            <div className="flex-1">
-              <div className="flex items-center gap-2">
-                <p className="font-semibold text-ink-900 text-[15px]">{m.name}</p>
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold text-ink-900 text-sm sm:text-[15px]">{m.name}</p>
                 {m.badge && (
-                  <span className="text-[10px] bg-brand-100 text-brand-700 font-bold px-2 py-0.5 rounded-full uppercase">
+                  <span className="shrink-0 text-[10px] bg-brand-100 text-brand-700 font-bold px-2 py-0.5 rounded-full uppercase">
                     {m.badge}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-ink-500 mt-0.5">{m.desc}</p>
+              <p className="text-xs text-ink-500 mt-1 leading-relaxed">{m.desc}</p>
             </div>
           </label>
         ))}
@@ -648,9 +648,9 @@ function Step3(props: any) {
         </span>
       </div>
 
-      <div className="mt-6 flex flex-col-reverse sm:flex-row justify-between gap-2">
-        <Button variant="secondary" size="lg" onClick={props.onBack} disabled={props.submitting} className="sm:w-auto w-full">Voltar</Button>
-        <Button size="lg" onClick={props.onSubmit} loading={props.submitting} disabled={!props.canSubmit} className="sm:w-auto w-full">
+      <div className="mt-6 flex flex-col-reverse sm:flex-row justify-between gap-2.5">
+        <Button variant="secondary" rounded="lg" size="lg" onClick={props.onBack} disabled={props.submitting} className="sm:w-auto w-full">Voltar</Button>
+        <Button variant="brand" rounded="lg" size="lg" onClick={props.onSubmit} loading={props.submitting} disabled={!props.canSubmit} className="sm:w-auto w-full font-semibold">
           {props.submitting ? "A criar…" : "Registar pedido"}
         </Button>
       </div>
@@ -689,128 +689,133 @@ function OrderSuccess({
   )}`;
 
   return (
-    <Card className="p-6 md:p-10 max-w-2xl mx-auto rounded-3xl text-center">
-      <div className="h-16 w-16 rounded-full bg-emerald-100 text-emerald-600 grid place-items-center mx-auto mb-4">
-        <CheckCircle2 className="h-9 w-9" />
+    <Card className="p-4 sm:p-6 md:p-8 max-w-2xl mx-auto rounded-2xl text-center">
+      <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-emerald-100 text-emerald-600 grid place-items-center mx-auto mb-3.5 sm:mb-4">
+        <CheckCircle2 className="h-8 w-8 sm:h-9 sm:w-9" />
       </div>
-      <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-ink-900">
-        Pedido Registado com Sucesso!
+      <h2 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-ink-900">
+        Pedido registado com sucesso!
       </h2>
-      <p className="mt-2 text-ink-600 text-sm md:text-base max-w-md mx-auto">
-        O seu pedido foi gerado. Efetue o pagamento abaixo para iniciarmos imediatamente a compra e o envio para Angola.
+      <p className="mt-2 text-ink-600 text-sm md:text-base max-w-md mx-auto leading-relaxed">
+        Efetua o pagamento abaixo e envia o comprovativo para iniciarmos a compra e o envio para Angola.
       </p>
 
       {/* Referência e Total */}
-      <div className="mt-6 p-4 rounded-2xl bg-ink-50 border border-ink-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
+      <div className="mt-5 p-3.5 sm:p-4 rounded-xl bg-ink-50 border border-ink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
         <div>
-          <span className="text-xs uppercase tracking-wider text-ink-500 font-semibold block">Código do Pedido</span>
+          <span className="text-[11px] uppercase tracking-wider text-ink-500 font-semibold block">Código do Pedido</span>
           <div className="flex items-center gap-2 mt-0.5">
-            <span className="text-xl font-mono font-bold text-ink-900">#{reference}</span>
+            <span className="text-lg sm:text-xl font-mono font-bold text-ink-900">#{reference}</span>
             <button
+              type="button"
               onClick={() => {
                 navigator.clipboard.writeText(reference);
                 setCopiedRef(true);
                 setTimeout(() => setCopiedRef(false), 1500);
               }}
-              className="p-1 rounded-md hover:bg-ink-200 text-ink-600 transition"
+              className="min-h-9 min-w-9 grid place-items-center rounded-lg hover:bg-ink-200 text-ink-600 transition"
               title="Copiar Código"
+              aria-label="Copiar código do pedido"
             >
               {copiedRef ? <CheckCheck className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
             </button>
           </div>
         </div>
         {formattedTotal && (
-          <div className="sm:text-right">
-            <span className="text-xs uppercase tracking-wider text-ink-500 font-semibold block">Total a Pagar</span>
-            <span className="text-2xl font-bold text-brand-600">{formattedTotal}</span>
+          <div className="sm:text-right border-t sm:border-t-0 border-ink-200/70 pt-2.5 sm:pt-0">
+            <span className="text-[11px] uppercase tracking-wider text-ink-500 font-semibold block">Total a Pagar</span>
+            <span className="text-xl sm:text-2xl font-bold text-brand-600 tabular-nums">{formattedTotal}</span>
           </div>
         )}
       </div>
 
       {/* Caixa de Pagamento Angolana */}
-      <div className="mt-6 text-left p-6 rounded-2xl border-2 border-brand-200 bg-brand-50/50 space-y-5">
-        <div className="flex items-center justify-between border-b border-brand-100 pb-3">
-          <div className="flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-brand-600" />
-            <span className="font-bold text-ink-900 text-base">Instruções de Pagamento (Angola)</span>
+      <div className="mt-5 text-left p-4 sm:p-5 rounded-2xl border border-brand-200 bg-brand-50/50 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-100 pb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <CreditCard className="w-5 h-5 text-brand-600 shrink-0" />
+            <span className="font-bold text-ink-900 text-sm sm:text-base">Instruções de Pagamento (Angola)</span>
           </div>
-          <span className="text-[11px] font-semibold bg-brand-600 text-white px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+          <span className="shrink-0 text-[11px] font-semibold bg-brand-600 text-white px-2.5 py-0.5 rounded-full uppercase tracking-wider">
             Oficial
           </span>
         </div>
 
         {/* Opção 1: App Multicaixa Express */}
-        <div className="bg-white p-4 rounded-xl border border-ink-200 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-ink-900 flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-brand-600 text-white text-xs grid place-items-center font-bold">1</span>
-              App Multicaixa Express (Transferência / Envio)
+        <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-ink-200 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-semibold text-ink-900 flex items-center gap-2 min-w-0">
+              <span className="w-5 h-5 shrink-0 rounded-full bg-brand-600 text-white text-xs grid place-items-center font-bold">1</span>
+              <span>App Multicaixa Express</span>
             </span>
-            <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-medium">Instantâneo</span>
+            <span className="shrink-0 text-[11px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-medium">Instantâneo</span>
           </div>
-          <p className="text-xs text-ink-500 pl-7">
-            Abra o app Express &gt; Enviar Dinheiro / Transferência &gt; Digite o número:
+          <p className="text-xs text-ink-500 sm:pl-7 leading-relaxed">
+            No app Express, vai a Enviar Dinheiro / Transferência e usa este número:
           </p>
-          <div className="pl-7 flex items-center justify-between bg-ink-50 p-2.5 rounded-lg border border-ink-100">
-            <div>
-              <span className="text-xs text-ink-400 block">Número de Telemóvel Express</span>
+          <div className="sm:ml-7 flex items-center justify-between gap-2 bg-ink-50 p-2.5 sm:p-3 rounded-lg border border-ink-100">
+            <div className="min-w-0">
+              <span className="text-[11px] text-ink-500 block">Número Multicaixa Express</span>
               <span className="font-mono text-base font-bold text-ink-900">929 423 278</span>
             </div>
             <button
+              type="button"
               onClick={() => {
                 navigator.clipboard.writeText("929423278");
                 setCopiedPhone(true);
                 setTimeout(() => setCopiedPhone(false), 1500);
               }}
-              className="flex items-center gap-1 text-xs font-semibold px-3 py-1.5 bg-white border border-ink-300 rounded-lg text-ink-700 hover:bg-ink-100 transition shadow-sm"
+              className="shrink-0 min-h-9 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 bg-white border border-ink-300 rounded-lg text-ink-700 hover:bg-ink-100 transition shadow-sm"
             >
-              {copiedPhone ? <CheckCheck className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedPhone ? "Copiado!" : "Copiar"}
+              {copiedPhone ? <CheckCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
+              <span>{copiedPhone ? "Copiado" : "Copiar"}</span>
             </button>
           </div>
         </div>
 
         {/* Opção 2: Pagamento por Referência */}
-        <div className="bg-white p-4 rounded-xl border border-ink-200 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-ink-900 flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-brand-600 text-white text-xs grid place-items-center font-bold">2</span>
-              Pagamento por Referência (ATM ou App Express)
+        <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-ink-200 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-semibold text-ink-900 flex items-center gap-2 min-w-0">
+              <span className="w-5 h-5 shrink-0 rounded-full bg-brand-600 text-white text-xs grid place-items-center font-bold">2</span>
+              <span>Pagamento por Referência (ATM / Express)</span>
             </span>
-            <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">Multicaixa</span>
+            <span className="shrink-0 text-[11px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">Multicaixa</span>
           </div>
-          <p className="text-xs text-ink-500 pl-7">
-            Escolha Pagamentos &gt; Pagamentos por Referência e insira os dados:
+          <p className="text-xs text-ink-500 sm:pl-7 leading-relaxed">
+            Escolhe Pagamentos &gt; Pagamentos por Referência e insere os dados:
           </p>
-          <div className="pl-7 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div className="flex items-center justify-between bg-ink-50 p-2.5 rounded-lg border border-ink-100">
+          <div className="sm:pl-7 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="flex items-center justify-between gap-2 bg-ink-50 p-2.5 rounded-lg border border-ink-100">
               <div>
-                <span className="text-xs text-ink-400 block">Entidade</span>
+                <span className="text-[11px] text-ink-500 block">Entidade</span>
                 <span className="font-mono text-base font-bold text-ink-900">10116</span>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   navigator.clipboard.writeText("10116");
                   setCopiedEntity(true);
                   setTimeout(() => setCopiedEntity(false), 1500);
                 }}
-                className="text-xs font-semibold px-2.5 py-1 bg-white border border-ink-200 rounded hover:bg-ink-100 text-ink-700"
+                className="shrink-0 min-h-9 text-xs font-semibold px-3 py-1 bg-white border border-ink-200 rounded-lg hover:bg-ink-100 text-ink-700"
               >
                 {copiedEntity ? "Copiado" : "Copiar"}
               </button>
             </div>
-            <div className="flex items-center justify-between bg-ink-50 p-2.5 rounded-lg border border-ink-100">
+            <div className="flex items-center justify-between gap-2 bg-ink-50 p-2.5 rounded-lg border border-ink-100">
               <div>
-                <span className="text-xs text-ink-400 block">Referência</span>
+                <span className="text-[11px] text-ink-500 block">Referência</span>
                 <span className="font-mono text-base font-bold text-ink-900">929 423 278</span>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   navigator.clipboard.writeText("929423278");
                   setCopiedReference(true);
                   setTimeout(() => setCopiedReference(false), 1500);
                 }}
-                className="text-xs font-semibold px-2.5 py-1 bg-white border border-ink-200 rounded hover:bg-ink-100 text-ink-700"
+                className="shrink-0 min-h-9 text-xs font-semibold px-3 py-1 bg-white border border-ink-200 rounded-lg hover:bg-ink-100 text-ink-700"
               >
                 {copiedReference ? "Copiado" : "Copiar"}
               </button>
@@ -819,14 +824,14 @@ function OrderSuccess({
         </div>
 
         {/* Garantia */}
-        <div className="flex items-start gap-2.5 pt-1 text-xs text-ink-600">
-          <Shield className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-          <span><strong>Confirmação antes da compra:</strong> a equipa valida o pagamento e os detalhes do pedido; acompanhe as atualizações pela referência do pedido.</span>
+        <div className="flex items-start gap-2.5 pt-1 text-xs text-ink-600 leading-relaxed">
+          <Shield className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <span><strong>Confirmação antes da compra:</strong> a equipa valida o pagamento e os detalhes do pedido; acompanha tudo pela referência.</span>
         </div>
       </div>
 
-      {/* Submissão Direta de Comprovativo para o Painel Admin */}
-      <div className="mt-6 text-left">
+      {/* Submissão Direta de Comprovativo */}
+      <div className="mt-5 text-left">
         <PaymentProofUpload
           orderReference={reference}
           paymentStatus="WAITING"
@@ -834,21 +839,20 @@ function OrderSuccess({
       </div>
 
       {/* Ações */}
-      <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+      <div className="mt-5 flex flex-col sm:flex-row gap-3 justify-center">
         <Link href={`/pedido/${reference}`} className="flex-1">
-          <Button size="lg" className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold">
-            Ver Estado & Tracking do Pedido
+          <Button variant="brand" rounded="lg" size="lg" fullWidth className="font-semibold">
+            Acompanhar estado do pedido
           </Button>
         </Link>
         <a
-          href={`https://wa.me/244922058136?text=${encodeURIComponent(
-            `Olá ImportEasy! Criei o pedido #${reference} e gostaria de falar com o apoio ao cliente.`
-          )}`}
+          href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-semibold text-sm transition"
+          className="min-h-12 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-semibold text-sm transition"
         >
-          <Phone className="h-4 w-4" /> Apoio no WhatsApp (+244 922 058 136)
+          <Phone className="h-4 w-4 shrink-0" />
+          <span>Apoio no WhatsApp</span>
         </a>
       </div>
     </Card>

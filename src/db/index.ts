@@ -40,9 +40,26 @@ if (isBuildTime) {
   const dbPath = join(projectRoot, "local.db");
 
   const sqlite = new Database(dbPath);
+  sqlite.function("now", () => new Date().toISOString());
+  const normalizeSqliteParam = (val: unknown): unknown =>
+    typeof val === "boolean" ? (val ? 1 : 0) : val instanceof Date ? val.toISOString() : val;
+  const origPrepare = sqlite.prepare.bind(sqlite);
+  sqlite.prepare = ((sqlText: string) => {
+    const stmt = origPrepare(sqlText);
+    for (const method of ["run", "get", "all"] as const) {
+      const orig = stmt[method].bind(stmt);
+      stmt[method] = ((...args: unknown[]) =>
+        orig(...args.map((a) => (Array.isArray(a) ? a.map(normalizeSqliteParam) : normalizeSqliteParam(a))))) as any;
+    }
+    return stmt;
+  }) as typeof sqlite.prepare;
   const orderColumns = sqlite.prepare("PRAGMA table_info(orders)").all() as { name: string }[];
   if (orderColumns.length > 0 && !orderColumns.some((column) => column.name === "customs_fee_cents")) {
     sqlite.exec("ALTER TABLE orders ADD COLUMN customs_fee_cents INTEGER NOT NULL DEFAULT 0");
+  }
+  const addressColumns = sqlite.prepare("PRAGMA table_info(addresses)").all() as { name: string }[];
+  if (addressColumns.length > 0 && !addressColumns.some((column) => column.name === "reference_point")) {
+    sqlite.exec("ALTER TABLE addresses ADD COLUMN reference_point TEXT");
   }
   // Keep the local SQLite fallback compatible with public community reads.
   // Production uses the PostgreSQL migration under drizzle/pg.

@@ -12,7 +12,22 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPagamentosPage() {
   const all = await db
-    .select({ pay: payments, ord: orders })
+    .select({
+      pay: {
+        id: payments.id,
+        reference: payments.reference,
+        method: payments.method,
+        amountCents: payments.amountCents,
+        status: payments.status,
+        createdAt: payments.createdAt,
+        proofUrl: payments.proofUrl,
+      },
+      ord: {
+        id: orders.id,
+        reference: orders.reference,
+        paymentProofUrl: orders.paymentProofUrl,
+      },
+    })
     .from(payments)
     .leftJoin(orders, eq(payments.orderId, orders.id))
     .orderBy(payments.createdAt);
@@ -48,7 +63,11 @@ export default async function AdminPagamentosPage() {
                 </tr>
               )}
               {all.map(({ pay, ord }) => {
-                const proof = ord?.paymentProofUrl || pay.proofUrl;
+                const rawProof = ord?.paymentProofUrl || pay.proofUrl;
+                const proof =
+                  rawProof && rawProof.startsWith("data:") && ord?.reference
+                    ? `/api/orders/proof?ref=${encodeURIComponent(ord.reference)}`
+                    : rawProof;
                 return (
                   <tr key={pay.id} className="border-t border-ink-100 hover:bg-ink-50/60">
                     <td data-label="Ref" className="px-5 py-3 font-medium">{pay.reference || "—"}</td>

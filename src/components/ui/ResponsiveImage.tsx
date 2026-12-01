@@ -27,7 +27,7 @@ const FALLBACK_BASE =
  * anti-hotlink dos CDNs dos fornecedores e evitar erros 400 do otimizador.
  */
 function shouldOptimize(src: string) {
-  return src.startsWith("/") && !src.startsWith("//");
+  return src.startsWith("/") && !src.startsWith("//") && !src.startsWith("/api/");
 }
 
 function normalizeImageUrl(url: string): string {

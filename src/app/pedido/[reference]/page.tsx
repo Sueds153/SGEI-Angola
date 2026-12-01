@@ -40,8 +40,8 @@ export default async function OrderPage({
     : null;
 
   return (
-    <Container className="py-8 md:py-14 max-w-6xl">
-      <nav className="text-xs text-ink-500 mb-6">
+    <Container className="py-6 md:py-12 max-w-6xl">
+      <nav className="text-xs text-ink-500 mb-4 sm:mb-6">
         <Link href="/" className="hover:text-ink-900">Início</Link>
         <span className="mx-1.5">/</span>
         <Link href="/pedidos" className="hover:text-ink-900">Pedidos</Link>
@@ -49,11 +49,11 @@ export default async function OrderPage({
         <span className="text-ink-900">#{order.reference}</span>
       </nav>
 
-      <Card className="p-6 md:p-10 rounded-3xl">
+      <Card className="p-4 sm:p-6 md:p-10 rounded-2xl">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-ink-900">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight text-ink-900">
                 #{order.reference}
               </h1>
               <Badge color={statusMeta.color as any}>{statusMeta.label}</Badge>
@@ -65,7 +65,7 @@ export default async function OrderPage({
           <OrderActions reference={order.reference} />
         </div>
 
-        <div className="mt-6">
+        <div className="mt-5">
           <AlertBox
             variant={
               statusMeta.color === "danger"
@@ -80,11 +80,11 @@ export default async function OrderPage({
         </div>
       </Card>
 
-      <div className="grid md:grid-cols-[1.4fr_1fr] gap-5 mt-5">
-        <div className="space-y-5">
+      <div className="grid md:grid-cols-[1.4fr_1fr] gap-4 sm:gap-5 mt-4 sm:mt-5">
+        <div className="space-y-4 sm:space-y-5">
           <TrackingTimeline events={trackingEvents} />
 
-          <Card className="p-6 rounded-3xl">
+          <Card className="p-4 sm:p-6 rounded-2xl">
             <h3 className="font-semibold text-ink-900 text-lg flex items-center gap-2">
               <Package className="h-5 w-5 text-ink-900" /> Artigos
             </h3>
@@ -126,8 +126,8 @@ export default async function OrderPage({
           </Card>
         </div>
 
-        <div className="space-y-5">
-          <Card className="p-6 rounded-3xl">
+        <div className="space-y-4 sm:space-y-5">
+          <Card className="p-4 sm:p-6 rounded-2xl">
             <h3 className="font-semibold text-ink-900 text-lg">Resumo</h3>
             <dl className="mt-4 space-y-2 text-sm">
               <Row label="Produto" value={formatKz(order.subtotalCents)} />
@@ -143,9 +143,9 @@ export default async function OrderPage({
           </Card>
 
           {payment && (
-            <Card className="p-6 rounded-3xl">
+            <Card className="p-4 sm:p-6 rounded-2xl">
               <h3 className="font-semibold text-ink-900 text-lg flex items-center gap-2">
-                <CreditCard className="h-5 w-5" /> Pagamento
+                <CreditCard className="h-5 w-5 shrink-0" /> Pagamento
               </h3>
               <dl className="mt-4 space-y-2 text-sm">
                 <Row
@@ -163,16 +163,16 @@ export default async function OrderPage({
                 {payment.reference && <Row label="Referência" value={payment.reference} />}
               </dl>
               {payment.status === "WAITING" && (
-                <div className="mt-4 p-4 rounded-2xl bg-brand-50 border border-brand-200 text-xs text-ink-800 space-y-3">
+                <div className="mt-4 p-3.5 sm:p-4 rounded-xl bg-brand-50 border border-brand-200 text-xs text-ink-800 space-y-2.5">
                   <div className="flex items-center gap-2 font-semibold text-brand-900">
-                    <Clock className="h-4 w-4 text-brand-600 flex-shrink-0" />
+                    <Clock className="h-4 w-4 text-brand-600 shrink-0" />
                     <span>Dados para efetuar pagamento:</span>
                   </div>
-                  <div className="bg-white p-3 rounded-xl border border-brand-100 space-y-1.5">
+                  <div className="bg-white p-3 rounded-xl border border-brand-100 space-y-1">
                     <p className="font-semibold text-ink-900 text-xs">Opção 1: Multicaixa Express (Número)</p>
-                    <p className="text-ink-600 font-mono text-sm font-bold">929 423 278</p>
+                    <p className="text-ink-800 font-mono text-sm font-bold">929 423 278</p>
                   </div>
-                  <div className="bg-white p-3 rounded-xl border border-brand-100 space-y-1.5">
+                  <div className="bg-white p-3 rounded-xl border border-brand-100 space-y-1">
                     <p className="font-semibold text-ink-900 text-xs">Opção 2: Pagamento por Referência</p>
                     <p className="text-ink-600">Entidade: <strong className="font-mono text-ink-900">10116</strong></p>
                     <p className="text-ink-600">Referência: <strong className="font-mono text-ink-900">929 423 278</strong></p>
@@ -192,9 +192,9 @@ export default async function OrderPage({
           )}
 
           {address && (
-            <Card className="p-6 rounded-3xl">
+            <Card className="p-4 sm:p-6 rounded-2xl">
               <h3 className="font-semibold text-ink-900 text-lg flex items-center gap-2">
-                <MapPin className="h-5 w-5" /> Entrega
+                <MapPin className="h-5 w-5 shrink-0" /> Entrega
               </h3>
               <address className="mt-3 not-italic text-[15px] text-ink-700 space-y-0.5 leading-relaxed">
                 <p className="font-medium text-ink-900">{address.recipientName}</p>
@@ -210,9 +210,9 @@ export default async function OrderPage({
             </Card>
           )}
 
-          <Card className="p-6 rounded-3xl">
+          <Card className="p-4 sm:p-6 rounded-2xl">
             <h3 className="font-semibold text-ink-900 text-lg flex items-center gap-2">
-              <Phone className="h-5 w-5" /> Contacto
+              <Phone className="h-5 w-5 shrink-0" /> Contacto
             </h3>
             <div className="mt-3 space-y-0.5 text-[15px] text-ink-700">
               <p className="font-medium text-ink-900">{order.customerName}</p>
