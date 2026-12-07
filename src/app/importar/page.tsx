@@ -57,6 +57,7 @@ const PLATFORMS = [
   { name: "AliExpress", color: "bg-orange-50 text-orange-700 border-orange-200" },
   { name: "Zara", color: "bg-neutral-100 text-neutral-800 border-neutral-200" },
   { name: "Vinted", color: "bg-brand-50 text-brand-700 border-brand-200" },
+  { name: "Xianyu (Goofish)", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
   { name: "Amazon", color: "bg-amber-50 text-amber-800 border-amber-200" },
 ];
 
@@ -186,7 +187,7 @@ function ImportarContent() {
             Simula a tua Importação
           </h1>
           <p className="text-xs sm:text-sm text-ink-600 max-w-lg mx-auto mt-2 leading-relaxed">
-            Cola o link de qualquer artigo da SHEIN, AliExpress, Zara ou Vinted para calcular o valor total em Kwanzas.
+            Cola o link de qualquer artigo da SHEIN, AliExpress, Zara, Vinted ou Xianyu (Goofish) para calcular o valor total em Kwanzas.
           </p>
         </div>
 
@@ -212,7 +213,7 @@ function ImportarContent() {
                 type="text"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                placeholder="Ex: https://shein.com/... ou https://vinted.pt/items/... ou https://aliexpress.com/..."
+                placeholder="Ex: https://shein.com/... ou https://goofish.com/item?id=... ou https://vinted.pt/items/..."
                 className="w-full py-3.5 pl-3.5 pr-20 bg-transparent text-sm sm:text-base text-ink-900 placeholder:text-ink-400 outline-none"
                 required
                 disabled={loading}

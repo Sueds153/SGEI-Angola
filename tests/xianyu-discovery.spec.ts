@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { extractProductId, isSupportedPlatform } from "../src/lib/scraping";
+import { curateXianyuItems, translateAndOptimizeXianyuQuery } from "../src/lib/xianyu/ai-curator";
+import { fetchXianyuSearchResults } from "../src/lib/xianyu/client";
 import {
   detectHeuristicRisk,
   normalizeXianyuQueryKey,
@@ -88,4 +90,119 @@ test("reconhece URLs da Goofish/Xianyu sem quebrar plataformas existentes", () =
   });
   expect(isSupportedPlatform("https://m.tb.cn/h.5abc123")).toBe("xianyu");
   expect(isSupportedPlatform("https://www.vinted.pt/items/1234567")).toBe("vinted");
+});
+
+test("usa a segunda IA como fallback automático quando Gemini falha", async () => {
+  const prevFetch = globalThis.fetch;
+  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevFallback = process.env.FALLBACK_AI_API_KEY;
+  const prevBase = process.env.FALLBACK_AI_BASE_URL;
+  const calls: string[] = [];
+
+  process.env.GEMINI_API_KEY = "test-gemini-key";
+  process.env.FALLBACK_AI_API_KEY = "test-fallback-key";
+  process.env.FALLBACK_AI_BASE_URL = "https://fallback-ai.example/v1";
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes("generativelanguage.googleapis.com")) {
+      return new Response(JSON.stringify({ error: "quota" }), { status: 429 });
+    }
+    if (url.includes("fallback-ai.example/v1/chat/completions")) {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({ zhQuery: "iPhone 13 国行 无锁 个人" }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const zh = await translateAndOptimizeXianyuQuery("iPhone 13 usado");
+    expect(zh).toBe("iPhone 13 国行 无锁 个人");
+    expect(calls.some((u) => u.includes("generativelanguage.googleapis.com"))).toBe(true);
+    expect(calls.some((u) => u.includes("fallback-ai.example/v1/chat/completions"))).toBe(true);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevGemini;
+    if (prevFallback === undefined) delete process.env.FALLBACK_AI_API_KEY;
+    else process.env.FALLBACK_AI_API_KEY = prevFallback;
+    if (prevBase === undefined) delete process.env.FALLBACK_AI_BASE_URL;
+    else process.env.FALLBACK_AI_BASE_URL = prevBase;
+  }
+});
+
+test("chama Onebound goodfish e curadoria mantém fallback limpo", async () => {
+  const prevFetch = globalThis.fetch;
+  const prevKey = process.env.ONEBOUND_API_KEY;
+  const prevSecret = process.env.ONEBOUND_API_SECRET;
+  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevFallback = process.env.FALLBACK_AI_API_KEY;
+  const prevOpenai = process.env.OPENAI_API_KEY;
+  const prevGroq = process.env.GROQ_API_KEY;
+  let calledUrl = "";
+
+  process.env.ONEBOUND_API_KEY = "ob-key";
+  process.env.ONEBOUND_API_SECRET = "ob-secret";
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.FALLBACK_AI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.GROQ_API_KEY;
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calledUrl = String(input);
+    return new Response(
+      JSON.stringify({
+        error_code: "0000",
+        items: {
+          item: [
+            {
+              num_iid: "777888999",
+              title: "iPhone 13 128G 国行 无锁 电池效率90%",
+              price: "1950",
+              pic_url: "https://img.alicdn.com/test.jpg",
+              detail_url: "https://www.goofish.com/item?id=777888999",
+              nick: "VendedorTeste",
+              zhima_credit: "信用极好",
+              sold_count: 15,
+              area: "深圳",
+            },
+          ],
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await fetchXianyuSearchResults("iPhone 13", "iPhone 13 国行 无锁");
+    expect(calledUrl).toContain("api-gw.onebound.cn/goodfish/item_search/");
+    expect(res.providerUsed).toBe("onebound");
+    expect(res.isDemoData).toBe(false);
+    expect(res.items).toHaveLength(1);
+
+    const curated = await curateXianyuItems("iPhone 13", res.items);
+    expect(curated[0].batteryHealth).toBe("90%");
+    expect(curated[0].riskLevel).toBe("SAFE");
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevKey === undefined) delete process.env.ONEBOUND_API_KEY;
+    else process.env.ONEBOUND_API_KEY = prevKey;
+    if (prevSecret === undefined) delete process.env.ONEBOUND_API_SECRET;
+    else process.env.ONEBOUND_API_SECRET = prevSecret;
+    if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+    if (prevFallback !== undefined) process.env.FALLBACK_AI_API_KEY = prevFallback;
+    if (prevOpenai !== undefined) process.env.OPENAI_API_KEY = prevOpenai;
+    if (prevGroq !== undefined) process.env.GROQ_API_KEY = prevGroq;
+  }
 });

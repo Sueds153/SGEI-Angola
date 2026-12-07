@@ -1,7 +1,7 @@
 import { detectHeuristicRisk, userWantsAccessoryOrParts } from "./pre-filter";
 import type { XianyuCuratedItem, XianyuRawItem, XianyuRiskLevel } from "./types";
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 const COMMON_TERM_MAP: Array<[RegExp, string]> = [
   [/\biphone\s*15\s*pro\s*max\b/i, "iPhone 15 Pro Max 国行 无锁"],
@@ -101,6 +101,14 @@ function resolveSecondaryAiConfig(): {
       baseUrl: (process.env.FALLBACK_AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, ""),
       model: process.env.FALLBACK_AI_MODEL || "gpt-4o-mini",
       providerLabel: "fallback-ai",
+    };
+  }
+  if (process.env.DEEPSEEK_API_KEY) {
+    return {
+      apiKey: process.env.DEEPSEEK_API_KEY,
+      baseUrl: "https://api.deepseek.com",
+      model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+      providerLabel: "deepseek",
     };
   }
   if (process.env.OPENAI_API_KEY) {

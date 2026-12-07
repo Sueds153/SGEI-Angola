@@ -6,14 +6,14 @@ import { ArrowRight } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Como funciona",
-  description: "Descobre como pedir produtos da SHEIN, AliExpress e Vinted para Angola.",
+  description: "Descobre como pedir produtos da SHEIN, AliExpress, Vinted e Xianyu para Angola.",
 };
 
 const steps = [
   {
     number: "01",
     title: "Escolhe o artigo",
-    body: "Encontra o que procuras na SHEIN, AliExpress ou Vinted e copia o link do artigo.",
+    body: "Encontra o que procuras na SHEIN, AliExpress, Vinted ou pesquisa diretamente na Xianyu (China) no nosso site e copia o link do artigo.",
   },
   {
     number: "02",

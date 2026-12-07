@@ -270,6 +270,42 @@ export async function resolveAndScrapeUrl(rawInput: string): Promise<ResolvedPro
         const parsedP = parseFloat(ogPrice[1].replace(/,/g, "."));
         if (parsedP > 0 && parsedP < 5000) price = parsedP;
       }
+
+      // Fallback genérico: tentar extrair preço de padrões comuns em HTML
+      // Isso ajuda com sites que não têm JSON-LD estruturado
+      if (!price) {
+        const genericPricePatterns = [
+          // Pattern 1: procura 'price' ou 'amount' seguidos de valor (captura grupo)
+          /['"']?(?:price|amount)['"']?\s*:\s*['"']?(\d+(?:[.,]\d{1,2})?)/gi,
+          // Pattern 2: preço em dólar $42.99
+          /\$\s?(\d+(?:[.,]\d{1,2})?)/,
+          // Pattern 3: preço em euro €42.99
+          /€\s?(\d+(?:[.,]\d{1,2})?)/,
+          // Pattern 4: € ou $ precedido de valor: 42.99€ ou $42.99
+          /[€$]\s?(\d+(?:[.,]\d{1,2})?)/,
+          // Pattern 5: número isolado entre espaço ou ângulo/^: 42.99 ou (42)
+          /(?:^|[\s>])(\d{1,5}(?:[.,]\d{1,2})?)(?:[\s<]|$)/g,
+        ];
+
+        // Tenta cada padrão usando matchAll para capturar grupos
+        for (const pattern of genericPricePatterns) {
+          const globalPattern = pattern.flags.includes('g') ? pattern : new RegExp(pattern.source, pattern.flags + 'g');
+          const allMatches = [...html.matchAll(globalPattern)];
+          for (const m of allMatches) {
+            // m[1] é o grupo de captura (o número do preço), se existir
+            // m[0] é o match completo
+            const captured = m[1] || m[0];
+            if (captured) {
+              let p = parseFloat(String(captured).replace(/,/g, "."));
+              if (p > 0 && p < 5000) {
+                price = p;
+                break;
+              }
+            }
+          }
+          if (price) break;
+        }
+      }
       const ogCurrency = html.match(/<meta[^>]+property=["'](?:og:price:currency|product:price:currency)["'][^>]+content=["']([^"']+)["']/i) ||
                          html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["'](?:og:price:currency|product:price:currency)["']/i);
       if (ogCurrency?.[1]) {
