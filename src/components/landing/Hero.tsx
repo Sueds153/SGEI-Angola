@@ -10,6 +10,7 @@ const stores = [
   { name: "AliExpress" },
   { name: "Zara" },
   { name: "Vinted" },
+  { name: "Xianyu" },
   { name: "Amazon" },
 ];
 
@@ -199,7 +200,7 @@ export default function Hero() {
                   onChange={(e) => setProductUrl(e.target.value)}
                   onFocus={() => setFocused(true)}
                   onBlur={() => setFocused(false)}
-                  placeholder="Cola aqui o link da SHEIN, AliExpress, Vinted…"
+                  placeholder="Cola aqui o link da SHEIN, AliExpress, Vinted ou Xianyu…"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}

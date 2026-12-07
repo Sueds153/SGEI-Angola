@@ -42,7 +42,18 @@ function heuristicTranslateToZh(ptQuery: string): string {
   return clean || ptQuery.trim();
 }
 
-async function callGeminiJson<T>(prompt: string, timeoutMs = 6000): Promise<T | null> {
+function stripJsonCodeFence(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim();
+  }
+  return trimmed;
+}
+
+async function callGeminiJson<T>(prompt: string, timeoutMs = 5500): Promise<T | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
@@ -64,22 +75,130 @@ async function callGeminiJson<T>(prompt: string, timeoutMs = 6000): Promise<T | 
       }),
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[xianyu-ai] Gemini HTTP ${res.status}`);
+      return null;
+    }
     const data = await res.json();
     const text: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) return null;
-    return JSON.parse(text) as T;
-  } catch {
+    return JSON.parse(stripJsonCodeFence(text)) as T;
+  } catch (err) {
+    console.warn("[xianyu-ai] Gemini falhou, a tentar IA secundária:", err);
     return null;
   }
 }
 
-export async function translateAndOptimizeXianyuQuery(ptQuery: string): Promise<string> {
-  const fallbackZh = heuristicTranslateToZh(ptQuery);
-  if (!process.env.GEMINI_API_KEY) {
-    return fallbackZh;
+function resolveSecondaryAiConfig(): {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  providerLabel: string;
+} | null {
+  if (process.env.FALLBACK_AI_API_KEY) {
+    return {
+      apiKey: process.env.FALLBACK_AI_API_KEY,
+      baseUrl: (process.env.FALLBACK_AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, ""),
+      model: process.env.FALLBACK_AI_MODEL || "gpt-4o-mini",
+      providerLabel: "fallback-ai",
+    };
+  }
+  if (process.env.OPENAI_API_KEY) {
+    return {
+      apiKey: process.env.OPENAI_API_KEY,
+      baseUrl: "https://api.openai.com/v1",
+      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      providerLabel: "openai",
+    };
+  }
+  if (process.env.GROQ_API_KEY) {
+    return {
+      apiKey: process.env.GROQ_API_KEY,
+      baseUrl: "https://api.groq.com/openai/v1",
+      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+      providerLabel: "groq",
+    };
+  }
+  return null;
+}
+
+async function callSecondaryOpenAiCompatibleJson<T>(
+  prompt: string,
+  timeoutMs = 5500
+): Promise<{ data: T; provider: string } | null> {
+  const cfg = resolveSecondaryAiConfig();
+  if (!cfg) return null;
+
+  try {
+    const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${cfg.apiKey}`,
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: "Responde exclusivamente com JSON válido, sem texto fora do objeto JSON.",
+          },
+          { role: "user", content: prompt },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      console.warn(`[xianyu-ai] ${cfg.providerLabel} HTTP ${res.status}`);
+      return null;
+    }
+    const payload = await res.json();
+    const content: string | undefined = payload?.choices?.[0]?.message?.content;
+    if (!content) return null;
+    return {
+      data: JSON.parse(stripJsonCodeFence(content)) as T,
+      provider: cfg.providerLabel,
+    };
+  } catch (err) {
+    console.warn(`[xianyu-ai] ${cfg.providerLabel} falhou:`, err);
+    return null;
+  }
+}
+
+/**
+ * Executa a chamada JSON com 2 IAs em cascata:
+ * 1) IA principal (Gemini por defeito, ou secundária se PRIMARY_AI_PROVIDER=secondary)
+ * 2) IA de fallback automática quando a primeira falha ou não está configurada.
+ */
+async function callDualAiJson<T>(
+  prompt: string,
+  timeoutMs = 5500
+): Promise<{ data: T; aiProvider: string } | null> {
+  const preferSecondaryFirst = process.env.PRIMARY_AI_PROVIDER === "secondary";
+
+  if (preferSecondaryFirst) {
+    const secondary = await callSecondaryOpenAiCompatibleJson<T>(prompt, timeoutMs);
+    if (secondary) return { data: secondary.data, aiProvider: secondary.provider };
+
+    const gemini = await callGeminiJson<T>(prompt, timeoutMs);
+    if (gemini) return { data: gemini, aiProvider: "gemini" };
+    return null;
   }
 
+  const gemini = await callGeminiJson<T>(prompt, timeoutMs);
+  if (gemini) return { data: gemini, aiProvider: "gemini" };
+
+  const secondary = await callSecondaryOpenAiCompatibleJson<T>(prompt, timeoutMs);
+  if (secondary) return { data: secondary.data, aiProvider: secondary.provider };
+
+  return null;
+}
+
+export async function translateAndOptimizeXianyuQuery(ptQuery: string): Promise<string> {
+  const fallbackZh = heuristicTranslateToZh(ptQuery);
   const prompt = [
     "És um especialista em compras na plataforma chinesa Xianyu (Goofish).",
     "Converte a pesquisa de um cliente em Angola para uma query curta e eficaz em chinês simplificado (ou termos mistos usados na Xianyu como 'iPhone 13 国行 无锁').",
@@ -89,8 +208,8 @@ export async function translateAndOptimizeXianyuQuery(ptQuery: string): Promise<
     `Pesquisa do cliente: "${ptQuery}"`,
   ].join("\n");
 
-  const parsed = await callGeminiJson<{ zhQuery?: string }>(prompt, 3500);
-  const candidate = parsed?.zhQuery?.trim();
+  const result = await callDualAiJson<{ zhQuery?: string }>(prompt, 3500);
+  const candidate = result?.data?.zhQuery?.trim();
   return candidate && candidate.length >= 2 ? candidate : fallbackZh;
 }
 
@@ -143,8 +262,8 @@ function heuristicCurate(item: XianyuRawItem): XianyuCuratedItem {
 }
 
 /**
- * Analisa e traduz em lote os melhores candidatos da Xianyu usando Gemini Flash (JSON estruturado),
- * com fallback determinístico caso GEMINI_API_KEY não esteja configurada ou exceda o timeout.
+ * Analisa e traduz em lote os melhores candidatos da Xianyu usando duas IAs em fallback
+ * (Gemini -> OpenAI/Groq/OpenAI-compatible -> heurística local).
  */
 export async function curateXianyuItems(
   ptQuery: string,
@@ -154,10 +273,6 @@ export async function curateXianyuItems(
   if (batch.length === 0) return [];
 
   const heuristicList = batch.map(heuristicCurate);
-  if (!process.env.GEMINI_API_KEY) {
-    return heuristicList.sort((a, b) => b.relevanceScore - a.relevanceScore);
-  }
-
   const compactInput = batch.map((item) => ({
     externalId: item.externalId,
     titleZh: item.titleZh,
@@ -177,7 +292,8 @@ export async function curateXianyuItems(
     `Anúncios: ${JSON.stringify(compactInput)}`,
   ].join("\n");
 
-  const aiResponse = await callGeminiJson<{ items?: AiItemOutput[] }>(prompt, 7000);
+  const aiResult = await callDualAiJson<{ items?: AiItemOutput[] }>(prompt, 6500);
+  const aiResponse = aiResult?.data;
   if (!aiResponse?.items || !Array.isArray(aiResponse.items)) {
     return heuristicList.sort((a, b) => b.relevanceScore - a.relevanceScore);
   }
@@ -192,7 +308,6 @@ export async function curateXianyuItems(
         ? ai.riskLevel
         : base.riskLevel;
 
-    // Nunca relaxar um alerta crítico detetado heuristicamente
     const combinedAlerts = Array.from(
       new Set([...(Array.isArray(ai.riskAlerts) ? ai.riskAlerts : []), ...base.riskAlerts])
     );
@@ -203,8 +318,7 @@ export async function curateXianyuItems(
       descriptionPt: ai.descriptionPt?.trim() || base.descriptionPt,
       conditionSummary: ai.conditionSummary?.trim() || base.conditionSummary,
       batteryHealth: ai.batteryHealth ?? base.batteryHealth,
-      riskLevel:
-        base.riskLevel === "HIGH_RISK" ? "HIGH_RISK" : validRisk,
+      riskLevel: base.riskLevel === "HIGH_RISK" ? "HIGH_RISK" : validRisk,
       riskAlerts: combinedAlerts,
       relevanceScore:
         typeof ai.relevanceScore === "number" && Number.isFinite(ai.relevanceScore)

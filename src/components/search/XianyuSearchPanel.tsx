@@ -234,7 +234,7 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
 
       {data.isDemoData && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-          Resultados de pré-visualização: configura <code>XIANYU_RAPIDAPI_KEY</code> ou <code>ONEBOUND_API_KEY</code> no ambiente para consultar anúncios reais da China em tempo real.
+          Resultados de pré-visualização: configura <code>ONEBOUND_API_KEY</code> e <code>ONEBOUND_API_SECRET</code> no ambiente para consultar anúncios reais da Xianyu em tempo real.
         </div>
       )}
 

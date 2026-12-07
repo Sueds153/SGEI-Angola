@@ -349,12 +349,21 @@ function extractFromJsonLd(html: string): Partial<VintedItem> {
             let extractedPrice: { amount: string; currency_code: 'EUR' } | undefined;
 
             if (item.offers) {
-              const offers = Array.isArray(item.offers) ? item.offers[0] : item.offers;
-              const p = parseFloat(String(offers.price || offers.lowPrice || '0'));
-              if (p > 0) {
+              const offersArr = Array.isArray(item.offers) ? item.offers : [item.offers];
+              let bestPrice = 0;
+              let currency = 'EUR';
+              for (const offer of offersArr) {
+                const p = parseFloat(String(offer.price || offer.lowPrice || '0'));
+                if (p > bestPrice) {
+                  bestPrice = p;
+                  if (offer.priceCurrency) currency = offer.priceCurrency.toUpperCase();
+                }
+              }
+              // Rejeita preços abaixo de 1 EUR no Vinted (evita taxa de serviço 0,70 €)
+              if (bestPrice >= 1) {
                 extractedPrice = {
-                  amount: p.toFixed(2),
-                  currency_code: (offers.priceCurrency || 'EUR').toUpperCase() as 'EUR',
+                  amount: bestPrice.toFixed(2),
+                  currency_code: currency as 'EUR',
                 };
               }
             } else if (item.price) {

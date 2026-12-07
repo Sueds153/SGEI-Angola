@@ -51,7 +51,12 @@ function mapExternalRecord(record: Record<string, unknown>, idx: number): Xianyu
   ).trim();
   const titleZh = String(record.title ?? record.subject ?? record.name ?? "").trim();
   const priceRaw = Number(
-    record.price ?? record.sold_price ?? record.orginal_price ?? record.sale_price ?? 0
+    record.price ??
+      record.promotion_price ??
+      record.sold_price ??
+      record.orginal_price ??
+      record.sale_price ??
+      0
   );
 
   if (!titleZh || !Number.isFinite(priceRaw) || priceRaw <= 0) {
@@ -100,7 +105,7 @@ function mapExternalRecord(record: Record<string, unknown>, idx: number): Xianyu
         : typeof record.seller_credit === "string"
           ? record.seller_credit
           : undefined,
-    sellerSales: Number(record.sold_count ?? record.sales ?? 0) || 0,
+    sellerSales: Number(record.sold_count ?? record.sales ?? record.num ?? 0) || 0,
     location:
       typeof record.area === "string"
         ? record.area
@@ -150,14 +155,22 @@ async function searchViaOnebound(zhQuery: string): Promise<XianyuRawItem[] | nul
   const secret = process.env.ONEBOUND_API_SECRET;
   if (!key || !secret) return null;
 
-  const url = `https://api-gw.onebound.cn/xianyu/item_search/?key=${encodeURIComponent(
-    key
-  )}&secret=${encodeURIComponent(secret)}&q=${encodeURIComponent(zhQuery)}&page=1`;
+  const platform = process.env.ONEBOUND_PLATFORM || "goodfish";
+  const url = `https://api-gw.onebound.cn/${encodeURIComponent(
+    platform
+  )}/item_search/?key=${encodeURIComponent(key)}&secret=${encodeURIComponent(
+    secret
+  )}&q=${encodeURIComponent(zhQuery)}&page=1&cache=yes`;
 
   const res = await fetch(url, { signal: AbortSignal.timeout(7500) });
   if (!res.ok) return null;
 
   const payload = await res.json();
+  if (payload?.error_code && String(payload.error_code) !== "0000") {
+    console.warn("[xianyu-client] Onebound error:", payload.error_code, payload.reason);
+    return null;
+  }
+
   const list = payload?.items?.item || payload?.items || [];
   if (!Array.isArray(list)) return null;
 
@@ -280,21 +293,21 @@ export async function fetchXianyuSearchResults(
   isDemoData: boolean;
 }> {
   try {
-    const rapidItems = await searchViaRapidApi(zhQuery);
-    if (rapidItems && rapidItems.length > 0) {
-      return { items: rapidItems, providerUsed: "rapidapi", isDemoData: false };
-    }
-  } catch (err) {
-    console.warn("[xianyu-client] RapidAPI falhou, a tentar fallback:", err);
-  }
-
-  try {
     const oneboundItems = await searchViaOnebound(zhQuery);
     if (oneboundItems && oneboundItems.length > 0) {
       return { items: oneboundItems, providerUsed: "onebound", isDemoData: false };
     }
   } catch (err) {
     console.warn("[xianyu-client] Onebound falhou, a tentar fallback:", err);
+  }
+
+  try {
+    const rapidItems = await searchViaRapidApi(zhQuery);
+    if (rapidItems && rapidItems.length > 0) {
+      return { items: rapidItems, providerUsed: "rapidapi", isDemoData: false };
+    }
+  } catch (err) {
+    console.warn("[xianyu-client] RapidAPI falhou, a tentar fallback:", err);
   }
 
   return {

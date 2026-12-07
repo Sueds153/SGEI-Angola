@@ -30,6 +30,7 @@ const SOURCE_LABELS: Record<string, { label: string; color: string; icon: any }>
   SHEIN: { label: "Shein", color: "bg-orange-100 text-orange-700", icon: Tag },
   ALIEXPRESS: { label: "AliExpress", color: "bg-red-100 text-red-700", icon: Tag },
   VINTED: { label: "Vinted", color: "bg-purple-100 text-purple-700", icon: Tag },
+  XIANYU: { label: "Xianyu (Goofish)", color: "bg-emerald-100 text-emerald-800", icon: Tag },
   MOCK: { label: "Demo", color: "bg-gray-100 text-gray-700", icon: Tag },
   ADMIN: { label: "Catálogo", color: "bg-green-100 text-green-700", icon: Tag },
 };
@@ -48,6 +49,7 @@ function SourceBadge({ source }: { source: string }) {
 const SUPPORTED_DOMAINS = [
   { domain: "shein.com", label: "Shein" },
   { domain: "aliexpress.com", label: "AliExpress" },
+  { domain: "goofish.com", label: "Xianyu (Goofish)" },
   { domain: "vinted.pt", label: "Vinted Portugal" },
   { domain: "vinted.es", label: "Vinted Espanha" },
   { domain: "vinted.fr", label: "Vinted França" },
@@ -120,7 +122,7 @@ export function UrlResolverForm({ variant = "light" }: { variant?: Variant }) {
       } else {
         setState({
           status: "unsupported",
-          error: "Este link não é reconhecido. Suportamos SHEIN, AliExpress e Vinted.",
+          error: "Este link não é reconhecido. Suportamos SHEIN, AliExpress, Vinted e Xianyu (Goofish).",
         });
       }
     } catch {
@@ -158,7 +160,7 @@ export function UrlResolverForm({ variant = "light" }: { variant?: Variant }) {
           <input
             type="url"
             inputMode="url"
-            placeholder="Link da Shein, AliExpress ou Vinted…"
+            placeholder="Link da Shein, AliExpress, Vinted ou Xianyu…"
             value={url}
             onChange={(e) => {
               setUrl(e.target.value);
@@ -269,7 +271,7 @@ export function UrlResolverForm({ variant = "light" }: { variant?: Variant }) {
         <input
           type="url"
           inputMode="url"
-          placeholder="Já tens o link? Cola aqui (Shein, AliExpress, Vinted)…"
+          placeholder="Já tens o link? Cola aqui (Shein, AliExpress, Vinted ou Xianyu)…"
           value={url}
           onChange={(e) => {
             setUrl(e.target.value);

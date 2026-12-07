@@ -24,7 +24,7 @@ export function HomeSearchBar() {
           type="search"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="Procura por roupa, sapatos, acessórios…"
+          placeholder="Procura por roupa, eletrónica, iPhone ou artigos na Xianyu…"
           className="w-full sm:bg-transparent bg-white rounded-full border border-ink-200 sm:border-0 pl-11 pr-4 py-3.5 sm:py-2.5 text-[15px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-primary-100 sm:focus:ring-0"
         />
       </div>
