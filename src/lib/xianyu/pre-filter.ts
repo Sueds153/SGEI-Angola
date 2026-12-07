@@ -19,6 +19,11 @@ export function userWantsAccessoryOrParts(ptQuery: string): boolean {
   return ACCESSORY_INTENT_RE.test(ptQuery);
 }
 
+export function isTrustedXianyuSeller(item: Pick<XianyuRawItem, "sellerCredit" | "sellerSales">): boolean {
+  return Boolean(item.sellerCredit && /极好|优秀|良好|good|excellent|great|boa reputação|reputação excelente/i.test(item.sellerCredit)) &&
+    (item.sellerSales ?? 0) >= 5;
+}
+
 /**
  * Filtro determinístico de custo zero executado antes da IA.
  * Remove preços-isco (ex.: ¥1, ¥9) e anúncios óbvios de capas/caixas/peças/bloqueados
@@ -77,9 +82,9 @@ export function detectHeuristicRisk(item: XianyuRawItem): {
   const text = `${item.titleZh} ${item.descriptionZh || ""}`;
   const alerts: string[] = [];
 
-  if (/有锁|卡贴/.test(text)) alerts.push("Possível bloqueio de operadora (有锁/卡贴)");
-  if (/ID机|隐藏ID/.test(text)) alerts.push("Possível bloqueio iCloud/ID (ID机)");
-  if (/无面容/.test(text)) alerts.push("Sem Face ID funcional (无面容)");
+  if (/有锁|卡贴/.test(text)) alerts.push("Possível bloqueio de operadora");
+  if (/ID机|隐藏ID/.test(text)) alerts.push("Possível bloqueio iCloud/ID");
+  if (/无面容/.test(text)) alerts.push("Face ID poderá não funcionar");
   if (/空盒|仅盒/.test(text)) alerts.push("Atenção: pode ser apenas a caixa vazia");
   if (/配件|尸体|不开机/.test(text)) alerts.push("Artigo possivelmente para peças ou avariado");
   if (ZH_CRITICAL_DEFECT_RE.test(text) && !/无面容/.test(text)) {
@@ -96,9 +101,7 @@ export function detectHeuristicRisk(item: XianyuRawItem): {
     return { riskLevel: "HIGH_RISK", alerts, batteryHealth };
   }
 
-  const isGoodCredit =
-    Boolean(item.sellerCredit && /极好|优秀|good|excellent/i.test(item.sellerCredit)) &&
-    (item.sellerSales ?? 0) >= 5;
+  const isGoodCredit = isTrustedXianyuSeller(item);
 
   if (alerts.length > 0 || !isGoodCredit) {
     if (!isGoodCredit && alerts.length === 0) {

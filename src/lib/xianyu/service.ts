@@ -6,7 +6,7 @@ import type { NormalizedProduct } from "@/lib/types";
 import { getXianyuAccessStatus, incrementXianyuUsage, isXianyuEnabled } from "./access";
 import { curateXianyuItems, translateAndOptimizeXianyuQuery } from "./ai-curator";
 import { fetchXianyuSearchResults } from "./client";
-import { normalizeXianyuQueryKey, preFilterXianyuItems } from "./pre-filter";
+import { isTrustedXianyuSeller, normalizeXianyuQueryKey, preFilterXianyuItems } from "./pre-filter";
 import type { XianyuCuratedItem, XianyuRiskLevel, XianyuSearchResponse } from "./types";
 
 const SEARCH_CACHE_TTL_MS = 1000 * 60 * 60 * 18; // 18 horas
@@ -142,10 +142,31 @@ export async function getCachedXianyuSearch(rawQuery: string): Promise<{
     if (new Date(row.expiresAt).getTime() <= Date.now()) return null;
 
     const items = safeJsonParse<XianyuCuratedItem[]>(row.resultsJson, []);
+    // Ignora caches anteriores à validação de tradução para refazer a curadoria
+    // quando ainda contêm texto chinês visível ao cliente.
+    const hasUntranslatedDisplayText = items.some((item) =>
+      [item.titlePt, item.descriptionPt, item.sellerName || "", item.sellerCredit || "", item.location || ""]
+        .some((value) => /[\u3400-\u9fff]/.test(value))
+    );
+    if (hasUntranslatedDisplayText) return null;
+
+    const safeItems = items.map((item) => {
+      if (
+        item.riskLevel !== "SAFE" ||
+        isTrustedXianyuSeller({ sellerCredit: item.sellerCredit || undefined, sellerSales: item.sellerSales })
+      ) return item;
+      return {
+        ...item,
+        riskLevel: "CAUTION" as const,
+        conditionSummary: "A reputação do vendedor não está confirmada",
+        riskAlerts: Array.from(new Set([...item.riskAlerts, "Confirmar reputação e histórico do vendedor"])),
+      };
+    });
+
     return {
       zhQuery: row.zhQuery,
       providerUsed: row.providerUsed,
-      items,
+      items: safeItems,
     };
   } catch (err) {
     console.warn("[xianyu] Erro ao ler cache de pesquisa:", err);

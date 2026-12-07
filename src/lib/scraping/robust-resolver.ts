@@ -285,6 +285,8 @@ async function tryInternalCatalog(url: string): Promise<RobustResolveResult | nu
       const price = Number(prod.originalPriceUsd);
       if (!Number.isFinite(price) || price <= 0) return null;
       const validCurrency = (prod.currency === "EUR" || prod.currency === "CNY" || prod.currency === "USD") ? prod.currency : "USD";
+      // Não aceitar a taxa fixa de proteção Vinted (0,70 €) como preço do artigo.
+      if (requested.platform === "vinted" && validCurrency === "EUR" && price < 1) return null;
       const breakdown = calculatePrice({ productPriceUsd: price, quantity: 1, weightGrams: prod.weightGrams }, config);
 
       return {
@@ -347,7 +349,10 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
         const productId = extractProductId(url)?.id;
         if (productId) {
           const vintedItem = parseVintedHtml(freeResult.html, productId);
-          if (vintedItem && parseFloat(vintedItem.price.amount) > 0) {
+          // A Vinted seller can expose the fixed 0,70 EUR buyer protection fee
+          // in metadata even when the article price is unavailable. Never treat
+          // that fee as the article price; ask for the real price instead.
+          if (vintedItem && parseFloat(vintedItem.price.amount) >= 1) {
             parsed = {
               id: String(vintedItem.id),
               title: vintedItem.title,
@@ -422,7 +427,8 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
         parsed = parseSheinHtml(scrapeResult.html, productId);
       } else if (platform === "VINTED" && productId) {
         const vintedItem = parseVintedHtml(scrapeResult.html, productId);
-        if (vintedItem && parseFloat(vintedItem.price.amount) > 0) {
+        // Reject fee-only metadata (for example 0,70 EUR) as an article price.
+        if (vintedItem && parseFloat(vintedItem.price.amount) >= 1) {
           parsed = {
             id: String(vintedItem.id),
             title: vintedItem.title,

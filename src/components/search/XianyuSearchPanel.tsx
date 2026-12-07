@@ -23,8 +23,8 @@ interface XianyuSearchPanelProps {
 }
 
 const RISK_FILTERS: Array<{ id: "ALL" | XianyuRiskLevel; label: string }> = [
+  { id: "SAFE", label: "Vendedores confiáveis" },
   { id: "ALL", label: "Todos" },
-  { id: "SAFE", label: "Baixo risco" },
   { id: "CAUTION", label: "Confirmar estado" },
 ];
 
@@ -33,7 +33,7 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
   const [data, setData] = useState<XianyuSearchResponse | null>(initialData);
   const [loading, setLoading] = useState<boolean>(Boolean(query.trim()) && !initialData);
   const [error, setError] = useState<string | null>(null);
-  const [riskFilter, setRiskFilter] = useState<"ALL" | XianyuRiskLevel>("ALL");
+  const [riskFilter, setRiskFilter] = useState<"ALL" | XianyuRiskLevel>("SAFE");
   const [sortBy, setSortBy] = useState<"relevance" | "price-asc" | "price-desc">("relevance");
 
   useEffect(() => {
@@ -198,7 +198,7 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
           </div>
           {data.filteredOutCount > 0 && (
             <p className="text-xs text-emerald-900/80">
-              A IA descartou {data.filteredOutCount}{" "}
+              O filtro removeu {data.filteredOutCount}{" "}
               {data.filteredOutCount === 1 ? "anúncio suspeito ou acessório" : "anúncios suspeitos ou acessórios"}.
             </p>
           )}

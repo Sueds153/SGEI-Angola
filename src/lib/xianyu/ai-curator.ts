@@ -1,4 +1,4 @@
-import { detectHeuristicRisk, userWantsAccessoryOrParts } from "./pre-filter";
+import { detectHeuristicRisk, isTrustedXianyuSeller, userWantsAccessoryOrParts } from "./pre-filter";
 import type { XianyuCuratedItem, XianyuRawItem, XianyuRiskLevel } from "./types";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -234,30 +234,31 @@ interface AiItemOutput {
 
 function heuristicCurate(item: XianyuRawItem): XianyuCuratedItem {
   const risk = detectHeuristicRisk(item);
-  const titleClean = item.titleZh
-    .replace(/国行/g, "Versão China")
-    .replace(/无锁/g, "Desbloqueado")
-    .replace(/纯原/g, "Peças Originais")
-    .replace(/九五新|95新/g, "95% Novo")
-    .replace(/九九新|99新/g, "Como Novo (99%)")
-    .replace(/电池效率|电池健康/g, "Bateria")
-    .trim();
+  const titleClean = translateKnownXianyuText(item.titleZh);
+  const safeTitle = titleClean.replace(/[\u3400-\u9fff]/g, " ").replace(/\s+/g, " ").trim();
+  const translatedDescription = translateKnownXianyuText(item.descriptionZh || "");
+  const safeDescription = translatedDescription && !/[\u3400-\u9fff]/.test(translatedDescription)
+    ? translatedDescription
+    : "O anúncio não tem uma descrição que possamos traduzir integralmente. Confirma as fotografias, o estado e os acessórios antes de comprar.";
+  const sellerCredit = translateSellerCredit(item.sellerCredit);
 
   return {
     externalId: item.externalId,
     sourceUrl: item.sourceUrl,
     titleOriginalZh: item.titleZh,
-    titlePt: titleClean || item.titleZh,
-    descriptionPt:
-      item.descriptionZh ||
-      "Anúncio localizado na Xianyu. Recomenda-se confirmar fotos reais e estado antes da compra.",
+    titlePt: safeTitle || "Artigo Xianyu — modelo por confirmar",
+    descriptionPt: safeDescription,
     priceCny: item.priceCny,
     images: item.images,
     defaultImage: item.images[0] || null,
-    sellerName: item.sellerName || null,
-    sellerCredit: item.sellerCredit || null,
+    sellerName: item.sellerName
+      ? (/[\u3400-\u9fff]/.test(item.sellerName) ? "Vendedor Xianyu (nome em chinês)" : item.sellerName)
+      : null,
+    sellerCredit,
     sellerSales: item.sellerSales ?? 0,
-    location: item.location || null,
+    location: item.location
+      ? (/[\u3400-\u9fff]/.test(item.location) ? "Localização na China" : item.location)
+      : null,
     conditionSummary:
       risk.riskLevel === "SAFE"
         ? "Vendedor com bom histórico"
@@ -267,6 +268,33 @@ function heuristicCurate(item: XianyuRawItem): XianyuCuratedItem {
     riskAlerts: risk.alerts,
     relevanceScore: risk.riskLevel === "SAFE" ? 85 : risk.riskLevel === "CAUTION" ? 65 : 25,
   };
+}
+
+const KNOWN_XIANYU_TRANSLATIONS: Array<[RegExp, string]> = [
+  [/全新未拆封/g, "Novo, por abrir"], [/闲置/g, "Artigo usado"], [/正品/g, "Vendedor declara ser original"],
+  [/国行/g, "Versão China"], [/无锁/g, "Desbloqueado"], [/有锁|卡贴机/g, "Bloqueado pela operadora"],
+  [/纯原/g, "Peças originais"], [/九五新|95新/g, "Bom estado (95%)"], [/九九新|99新/g, "Como novo (99%)"],
+  [/全新/g, "Novo"], [/电池效率|电池健康/g, "Saúde da bateria"], [/无面容/g, "Face ID não funciona"],
+  [/不开机/g, "Não liga"], [/碎屏/g, "Ecrã partido"], [/漏液/g, "Ecrã com manchas"], [/黑屏/g, "Ecrã preto"],
+  [/进水/g, "Danos por líquidos"], [/空盒|仅盒子|仅盒/g, "Apenas caixa"], [/配件/g, "Acessórios/peças"],
+  [/尸体/g, "Artigo avariado"], [/定金/g, "Sinal (confirmar preço)"], [/补差价/g, "Pagamento adicional"],
+  [/拍前联系/g, "Contactar vendedor antes de comprar"], [/红色/g, "Vermelho"], [/黑色/g, "Preto"],
+  [/白色/g, "Branco"], [/蓝色/g, "Azul"], [/绿色/g, "Verde"], [/紫色/g, "Roxo"],
+];
+
+function translateKnownXianyuText(text: string): string {
+  return KNOWN_XIANYU_TRANSLATIONS.reduce((translated, [pattern, replacement]) =>
+    translated.replace(pattern, replacement), text).replace(/\s+/g, " ").trim();
+}
+
+function translateSellerCredit(credit?: string): string | null {
+  if (!credit) return null;
+  const labels: Array<[RegExp, string]> = [
+    [/极好|优秀/, "Reputação excelente"], [/良好/, "Boa reputação"], [/中等/, "Reputação média"],
+    [/差|较差/, "Reputação fraca"],
+  ];
+  const translated = labels.find(([pattern]) => pattern.test(credit))?.[1] || credit;
+  return /[\u3400-\u9fff]/.test(translated) ? "Reputação indicada pela plataforma" : translated;
 }
 
 /**
@@ -291,30 +319,34 @@ export async function curateXianyuItems(
     location: item.location || "",
   }));
 
-  const prompt = [
+  const promptFor = (items: typeof compactInput) => [
     "És um auditor especialista da Xianyu (Goofish) para compradores em Angola.",
     "Recebes uma pesquisa em português e anúncios em chinês. Para CADA anúncio, traduz para Português de Portugal claro e deteta riscos.",
     "Sinais de ALTO RISCO (riskLevel='HIGH_RISK'): caixa vazia (空盒/仅盒), bloqueado (有锁/卡贴/ID机), sem Face ID (无面容), para peças/avariado (尸体/配件/不开机), preço isco (定金).",
     "Responde APENAS JSON válido no formato: {\"items\": [{ \"externalId\": string, \"titlePt\": string, \"descriptionPt\": string, \"conditionSummary\": string, \"batteryHealth\": string | null, \"riskLevel\": \"SAFE\" | \"CAUTION\" | \"HIGH_RISK\", \"riskAlerts\": string[], \"relevanceScore\": number }]}",
     `Pesquisa do cliente: "${ptQuery}"`,
-    `Anúncios: ${JSON.stringify(compactInput)}`,
+    `Anúncios: ${JSON.stringify(items)}`,
   ].join("\n");
 
-  const aiResult = await callDualAiJson<{ items?: AiItemOutput[] }>(prompt, 6500);
-  const aiResponse = aiResult?.data;
-  if (!aiResponse?.items || !Array.isArray(aiResponse.items)) {
-    return heuristicList.sort((a, b) => b.relevanceScore - a.relevanceScore);
+  // Respostas curtas por lote evitam truncagem e omissão de anúncios pelo modelo.
+  const aiById = new Map<string, AiItemOutput>();
+  for (let index = 0; index < compactInput.length; index += 4) {
+    const chunk = compactInput.slice(index, index + 4);
+    const result = await callDualAiJson<{ items?: AiItemOutput[] }>(promptFor(chunk), 9000);
+    for (const entry of result?.data?.items || []) {
+      if (entry?.externalId) aiById.set(String(entry.externalId), entry);
+    }
   }
-
-  const aiById = new Map(aiResponse.items.map((entry) => [String(entry.externalId), entry]));
   const merged = heuristicList.map((base) => {
     const ai = aiById.get(base.externalId);
     if (!ai) return base;
 
-    const validRisk: XianyuRiskLevel =
+    let validRisk: XianyuRiskLevel =
       ai.riskLevel === "SAFE" || ai.riskLevel === "CAUTION" || ai.riskLevel === "HIGH_RISK"
         ? ai.riskLevel
         : base.riskLevel;
+    const rawItem = batch.find((item) => item.externalId === base.externalId);
+    if (validRisk === "SAFE" && (!rawItem || !isTrustedXianyuSeller(rawItem))) validRisk = "CAUTION";
 
     const combinedAlerts = Array.from(
       new Set([...(Array.isArray(ai.riskAlerts) ? ai.riskAlerts : []), ...base.riskAlerts])
@@ -322,12 +354,16 @@ export async function curateXianyuItems(
 
     return {
       ...base,
-      titlePt: ai.titlePt?.trim() || base.titlePt,
-      descriptionPt: ai.descriptionPt?.trim() || base.descriptionPt,
-      conditionSummary: ai.conditionSummary?.trim() || base.conditionSummary,
+      titlePt: ai.titlePt?.trim() && !/[\u3400-\u9fff]/.test(ai.titlePt) ? ai.titlePt.trim() : base.titlePt,
+      descriptionPt: ai.descriptionPt?.trim() && !/[\u3400-\u9fff]/.test(ai.descriptionPt)
+        ? ai.descriptionPt.trim()
+        : base.descriptionPt,
+      conditionSummary: ai.conditionSummary?.trim() && !/[\u3400-\u9fff]/.test(ai.conditionSummary)
+        ? ai.conditionSummary.trim()
+        : base.conditionSummary,
       batteryHealth: ai.batteryHealth ?? base.batteryHealth,
       riskLevel: base.riskLevel === "HIGH_RISK" ? "HIGH_RISK" : validRisk,
-      riskAlerts: combinedAlerts,
+      riskAlerts: combinedAlerts.filter((alert) => !/[\u3400-\u9fff]/.test(alert)),
       relevanceScore:
         typeof ai.relevanceScore === "number" && Number.isFinite(ai.relevanceScore)
           ? Math.max(0, Math.min(100, Math.round(ai.relevanceScore)))
