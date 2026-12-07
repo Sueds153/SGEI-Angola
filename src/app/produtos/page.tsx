@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Search, Filter, ChevronDown, Zap, Shirt, Smartphone, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Search, Filter, ChevronDown, Zap, Shirt, Smartphone, Loader2, Sparkles } from "lucide-react";
 import { ProductCard, ProductCardSkeleton } from "@/components/product/ProductCard";
 
 const PLATFORMS = [
@@ -9,6 +10,7 @@ const PLATFORMS = [
   { value: "SHEIN", label: "Shein", icon: Shirt, color: "bg-pink-100 text-pink-600" },
   { value: "ALIEXPRESS", label: "AliExpress", icon: Zap, color: "bg-orange-100 text-orange-600" },
   { value: "VINTED", label: "Vinted", icon: Smartphone, color: "bg-brand-100 text-brand-600" },
+  { value: "XIANYU", label: "Xianyu China", icon: Sparkles, color: "bg-emerald-100 text-emerald-700" },
 ];
 
 const CATEGORIES = [
@@ -104,6 +106,19 @@ export default function ProdutosPage() {
               className="w-full pl-12 pr-4 py-3 border border-ink-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:border-transparent text-ink-900 placeholder-ink-400"
             />
           </form>
+          <div className="mt-2 text-center text-xs text-ink-500">
+            Queres buscar por palavras diretamente na China?{" "}
+            <Link
+              href={
+                search.trim()
+                  ? `/pesquisa?q=${encodeURIComponent(search.trim())}&store=XIANYU`
+                  : "/pesquisa?store=XIANYU"
+              }
+              className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+            >
+              Pesquisar na Xianyu
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -118,7 +133,16 @@ export default function ProdutosPage() {
                 {PLATFORMS.map((p) => (
                   <button
                     key={p.value}
-                    onClick={() => { setPlatform(p.value); applyFilters(p.value, category, sort); }}
+                    onClick={() => {
+                      if (p.value === "XIANYU") {
+                        window.location.href = search.trim()
+                          ? `/pesquisa?q=${encodeURIComponent(search.trim())}&store=XIANYU`
+                          : "/pesquisa?store=XIANYU";
+                        return;
+                      }
+                      setPlatform(p.value);
+                      applyFilters(p.value, category, sort);
+                    }}
                     className={`flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${
                       platform === p.value
                         ? "bg-brand-600 text-white"

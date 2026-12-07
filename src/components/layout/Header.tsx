@@ -24,6 +24,7 @@ import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
 const navItems = [
   { href: "/produtos", label: "Produtos", icon: Grid3x3 },
+  { href: "/pesquisa?store=XIANYU", label: "Xianyu", icon: Search },
   { href: "/importar", label: "Importar", icon: Globe },
   { href: "/comunidade", label: "Comunidade", icon: Users },
   { href: "/rastrear", label: "Rastrear", icon: Package },
@@ -212,7 +213,7 @@ export function Header() {
         {searchOpen && (
           <div id="site-search-panel" className="border-t border-black/5 bg-white/90 backdrop-blur-xl animate-slide-down">
             <div className="mx-auto max-w-[1200px] px-5 sm:px-8 py-4">
-              <form role="search" onSubmit={onSearch} className="flex items-center gap-3">
+              <form role="search" onSubmit={onSearch} className="flex flex-wrap items-center gap-3">
                 <Search className="h-5 w-5 text-ink-400" />
                 <input
                   ref={searchInputRef}
@@ -220,9 +221,24 @@ export function Header() {
                   aria-label="Pesquisar produtos"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
-                  placeholder="Procurar vestido, ténis, acessórios…"
-                  className="flex-1 bg-transparent text-lg outline-none placeholder:text-ink-400 py-2"
+                  placeholder="Procurar iPhone 13, vestido, ténis, acessórios…"
+                  className="flex-1 min-w-[200px] bg-transparent text-lg outline-none placeholder:text-ink-400 py-2"
                 />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const q = searchValue.trim();
+                    router.push(
+                      q
+                        ? `/pesquisa?q=${encodeURIComponent(q)}&store=XIANYU`
+                        : "/pesquisa?store=XIANYU"
+                    );
+                    setSearchOpen(false);
+                  }}
+                  className="rounded-full bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 transition"
+                >
+                  Buscar na Xianyu
+                </button>
                 <button
                   type="button"
                   onClick={() => {

@@ -15,7 +15,9 @@ import {
   Check, 
   MessageCircle,
   ExternalLink,
-  ShieldAlert
+  ShieldAlert,
+  Search,
+  Link2
 } from "lucide-react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
@@ -69,10 +71,18 @@ export default function ImportarPage() {
   );
 }
 
+function looksLikeUrl(value: string): boolean {
+  const v = value.trim();
+  if (!v || /\s/.test(v)) return false;
+  return /^https?:\/\//i.test(v) || /^(www\.)?[a-z0-9-]+(\.[a-z]{2,})(\/|\?|$)/i.test(v);
+}
+
 function ImportarContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [mode, setMode] = useState<"link" | "xianyu">("link");
   const [url, setUrl] = useState("");
+  const [xianyuQuery, setXianyuQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -140,17 +150,36 @@ function ImportarContent() {
   useEffect(() => {
     const initialUrl = searchParams.get("url");
     if (!initialUrl || url) return;
+    if (!looksLikeUrl(initialUrl)) {
+      router.replace(`/pesquisa?q=${encodeURIComponent(initialUrl.trim())}&store=XIANYU`);
+      return;
+    }
     const timer = window.setTimeout(() => {
       setUrl(initialUrl);
       void resolveUrl(initialUrl);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [searchParams, url, resolveUrl]);
+  }, [searchParams, url, resolveUrl, router]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!url.trim()) return;
-    resolveUrl(url.trim());
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    if (!looksLikeUrl(trimmed)) {
+      router.push(`/pesquisa?q=${encodeURIComponent(trimmed)}&store=XIANYU`);
+      return;
+    }
+    resolveUrl(trimmed);
+  };
+
+  const handleXianyuKeywordSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = xianyuQuery.trim();
+    if (!trimmed) {
+      router.push("/pesquisa?store=XIANYU");
+      return;
+    }
+    router.push(`/pesquisa?q=${encodeURIComponent(trimmed)}&store=XIANYU`);
   };
 
   const handlePaste = async () => {
@@ -203,51 +232,121 @@ function ImportarContent() {
 
         {/* Formulário de Importação */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-md shadow-brand-950/5 border border-ink-200/80 mb-6">
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <label htmlFor="import-url" className="block text-xs sm:text-sm font-bold text-ink-900">
-              Link do artigo na loja internacional
-            </label>
-            <div className="relative flex items-center bg-ink-50 rounded-xl sm:rounded-2xl border border-ink-200 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/10 focus-within:bg-white transition-all">
-              <input
-                id="import-url"
-                type="text"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="Ex: https://shein.com/... ou https://goofish.com/item?id=... ou https://vinted.pt/items/..."
-                className="w-full py-3.5 pl-3.5 pr-20 bg-transparent text-sm sm:text-base text-ink-900 placeholder:text-ink-400 outline-none"
-                required
-                disabled={loading}
-              />
-              <button
-                type="button"
-                onClick={handlePaste}
-                className="absolute right-2 px-2.5 py-1.5 rounded-lg bg-white border border-ink-200 text-ink-700 text-xs font-semibold hover:bg-ink-100 flex items-center gap-1 active:scale-95 transition"
-                title="Colar da área de transferência"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Clipboard className="w-3.5 h-3.5 text-ink-500" />}
-                <span>{copied ? "Colado!" : "Colar"}</span>
-              </button>
-            </div>
-
+          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-ink-100 p-1" role="tablist" aria-label="Tipo de simulação">
             <button
-              type="submit"
-              disabled={loading || !url.trim()}
-              aria-busy={loading}
-              className="relative w-full overflow-hidden py-3.5 px-6 rounded-xl sm:rounded-2xl bg-brand-600 hover:bg-brand-700 active:bg-brand-800 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition-[background-color,transform,opacity] duration-150 cursor-pointer"
+              type="button"
+              role="tab"
+              aria-selected={mode === "link"}
+              onClick={() => setMode("link")}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-xs sm:text-sm font-bold transition ${
+                mode === "link"
+                  ? "bg-white text-ink-950 shadow-sm"
+                  : "text-ink-600 hover:text-ink-900"
+              }`}
             >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span aria-live="polite">A analisar o artigo e calcular o preço em Kwanzas…</span>
-                </>
-              ) : (
-                <>
-                  <Calculator className="w-4 h-4" />
-                  <span>Calcular Preço em Kwanzas</span>
-                </>
-              )}
+              <Link2 className="w-4 h-4" />
+              Importar por Link
             </button>
-          </form>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "xianyu"}
+              onClick={() => setMode("xianyu")}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-xs sm:text-sm font-bold transition ${
+                mode === "xianyu"
+                  ? "bg-emerald-700 text-white shadow-sm"
+                  : "text-ink-600 hover:text-ink-900"
+              }`}
+            >
+              <Search className="w-4 h-4" />
+              Pesquisar Xianyu (Palavras)
+            </button>
+          </div>
+
+          {mode === "xianyu" ? (
+            <form onSubmit={handleXianyuKeywordSearch} className="space-y-3">
+              <label htmlFor="xianyu-keyword-input" className="block text-xs sm:text-sm font-bold text-ink-900">
+                Procurar por palavras na Xianyu (China)
+              </label>
+              <div className="relative flex items-center bg-ink-50 rounded-xl sm:rounded-2xl border border-ink-200 focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/10 focus-within:bg-white transition-all">
+                <Search className="w-4 h-4 text-ink-400 ml-3.5 shrink-0" />
+                <input
+                  id="xianyu-keyword-input"
+                  type="search"
+                  value={xianyuQuery}
+                  onChange={(e) => setXianyuQuery(e.target.value)}
+                  placeholder="Ex.: iPhone 13, iPhone 12, AirPods Pro, MacBook Air…"
+                  className="w-full py-3.5 px-3 bg-transparent text-sm sm:text-base text-ink-900 placeholder:text-ink-400 outline-none"
+                  required
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {["iPhone 13", "iPhone 12", "AirPods Pro", "MacBook Air"].map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => router.push(`/pesquisa?q=${encodeURIComponent(term)}&store=XIANYU`)}
+                    className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="submit"
+                className="w-full py-3.5 px-6 rounded-xl sm:rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+              >
+                <Search className="w-4 h-4" />
+                <span>Pesquisar na Xianyu em Kwanzas</span>
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <label htmlFor="import-url" className="block text-xs sm:text-sm font-bold text-ink-900">
+                Link do artigo (ou escreve palavras para pesquisar na Xianyu)
+              </label>
+              <div className="relative flex items-center bg-ink-50 rounded-xl sm:rounded-2xl border border-ink-200 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/10 focus-within:bg-white transition-all">
+                <input
+                  id="import-url"
+                  type="text"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="Ex: https://shein.com/... ou escreve iPhone 13…"
+                  className="w-full py-3.5 pl-3.5 pr-20 bg-transparent text-sm sm:text-base text-ink-900 placeholder:text-ink-400 outline-none"
+                  required
+                  disabled={loading}
+                />
+                <button
+                  type="button"
+                  onClick={handlePaste}
+                  className="absolute right-2 px-2.5 py-1.5 rounded-lg bg-white border border-ink-200 text-ink-700 text-xs font-semibold hover:bg-ink-100 flex items-center gap-1 active:scale-95 transition"
+                  title="Colar da área de transferência"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Clipboard className="w-3.5 h-3.5 text-ink-500" />}
+                  <span>{copied ? "Colado!" : "Colar"}</span>
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || !url.trim()}
+                aria-busy={loading}
+                className="relative w-full overflow-hidden py-3.5 px-6 rounded-xl sm:rounded-2xl bg-brand-600 hover:bg-brand-700 active:bg-brand-800 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition-[background-color,transform,opacity] duration-150 cursor-pointer"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span aria-live="polite">A analisar o artigo e calcular o preço em Kwanzas…</span>
+                  </>
+                ) : (
+                  <>
+                    <Calculator className="w-4 h-4" />
+                    <span>Calcular Preço em Kwanzas</span>
+                  </>
+                )}
+              </button>
+            </form>
+          )}
         </div>
 
         {/* Mensagem de Erro */}

@@ -558,6 +558,7 @@ function createManualPriceFallback(url: string, platform: string, error: string,
     SHEIN: "SHEIN",
     VINTED: "Vinted",
     XIANYU: "Xianyu (Goofish)",
+    OTHER: "Loja Online",
   };
   
   return {
@@ -639,6 +640,7 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
     shein: "SHEIN",
     vinted: "Vinted",
     xianyu: "Xianyu (Goofish)",
+    other: "Loja Online",
   };
   const displayPlatform = platformNames[platform] || platform.toUpperCase();
 

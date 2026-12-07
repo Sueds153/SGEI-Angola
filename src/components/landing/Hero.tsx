@@ -2,7 +2,14 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Clipboard, Check } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Clipboard, Check, Search, Link2 } from "lucide-react";
+
+function looksLikeUrl(value: string): boolean {
+  const v = value.trim();
+  if (!v || /\s/.test(v)) return false;
+  return /^https?:\/\//i.test(v) || /^(www\.)?[a-z0-9-]+(\.[a-z]{2,})(\/|\?|$)/i.test(v);
+}
 
 // Lojas disponíveis
 const stores = [
@@ -10,7 +17,7 @@ const stores = [
   { name: "AliExpress" },
   { name: "Zara" },
   { name: "Vinted" },
-  { name: "Xianyu" },
+  { name: "Xianyu", href: "/pesquisa?store=XIANYU" },
   { name: "Amazon" },
 ];
 
@@ -40,6 +47,7 @@ function useInView(ref: React.RefObject<Element | null>, options = {}) {
 
 export default function Hero() {
   const router = useRouter();
+  const [heroMode, setHeroMode] = useState<"link" | "xianyu">("link");
   const [productUrl, setProductUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -67,7 +75,15 @@ export default function Hero() {
   const handleSimulate = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = productUrl.trim();
-    router.push(trimmed ? `/importar?url=${encodeURIComponent(trimmed)}` : "/importar");
+    if (!trimmed) {
+      router.push(heroMode === "xianyu" ? "/pesquisa?store=XIANYU" : "/importar");
+      return;
+    }
+    if (heroMode === "xianyu" || !looksLikeUrl(trimmed)) {
+      router.push(`/pesquisa?q=${encodeURIComponent(trimmed)}&store=XIANYU`);
+      return;
+    }
+    router.push(`/importar?url=${encodeURIComponent(trimmed)}`);
   };
 
   const handlePaste = async () => {
@@ -188,9 +204,43 @@ export default function Hero() {
             }}
           >
             <form onSubmit={handleSimulate} className="p-3 sm:p-4 flex flex-col gap-2.5">
-              {/* Input URL */}
+              {/* Alternador: Colar Link vs Pesquisa por Palavras (Xianyu) */}
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-ink-100 p-1" role="tablist" aria-label="Modo de pesquisa">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={heroMode === "link"}
+                  onClick={() => setHeroMode("link")}
+                  className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                    heroMode === "link"
+                      ? "bg-white text-ink-950 shadow-sm"
+                      : "text-ink-600 hover:text-ink-900"
+                  }`}
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Colar Link
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={heroMode === "xianyu"}
+                  onClick={() => setHeroMode("xianyu")}
+                  className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                    heroMode === "xianyu"
+                      ? "bg-emerald-700 text-white shadow-sm"
+                      : "text-ink-600 hover:text-ink-900"
+                  }`}
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  Pesquisar na Xianyu
+                </button>
+              </div>
+
+              {/* Input URL ou Palavra-chave */}
               <label htmlFor="hero-product-url" className="sr-only">
-                Link do produto que pretende importar
+                {heroMode === "xianyu"
+                  ? "Escreve o produto que queres pesquisar na Xianyu"
+                  : "Link do produto ou palavra-chave que pretende importar"}
               </label>
               <div className="relative flex items-center rounded-xl border border-ink-200 bg-ink-50 focus-within:bg-white focus-within:border-brand-400 transition-colors duration-200">
                 <input
@@ -200,25 +250,31 @@ export default function Hero() {
                   onChange={(e) => setProductUrl(e.target.value)}
                   onFocus={() => setFocused(true)}
                   onBlur={() => setFocused(false)}
-                  placeholder="Cola aqui o link da SHEIN, AliExpress, Vinted ou Xianyu…"
+                  placeholder={
+                    heroMode === "xianyu"
+                      ? "Ex.: iPhone 13, AirPods Pro, MacBook Air…"
+                      : "Cola um link ou escreve um produto (ex.: iPhone 13)…"
+                  }
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
                   className="w-full py-3.5 pl-4 pr-20 bg-transparent text-sm text-ink-900 placeholder:text-ink-400 outline-none"
                 />
-                <button
-                  type="button"
-                  onClick={handlePaste}
-                  className="absolute right-2 h-9 px-2.5 rounded-lg border border-ink-200 bg-white text-xs font-semibold text-ink-700 hover:bg-ink-50 active:scale-95 flex items-center gap-1.5 transition-all duration-150"
-                  title="Colar da área de transferência"
-                >
-                  {copied
-                    ? <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    : <Clipboard className="w-3.5 h-3.5 text-ink-500" />}
-                  <span aria-live="polite" aria-atomic="true">
-                    {copied ? "Copiado" : "Colar"}
-                  </span>
-                </button>
+                {heroMode === "link" && (
+                  <button
+                    type="button"
+                    onClick={handlePaste}
+                    className="absolute right-2 h-9 px-2.5 rounded-lg border border-ink-200 bg-white text-xs font-semibold text-ink-700 hover:bg-ink-50 active:scale-95 flex items-center gap-1.5 transition-all duration-150"
+                    title="Colar da área de transferência"
+                  >
+                    {copied
+                      ? <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      : <Clipboard className="w-3.5 h-3.5 text-ink-500" />}
+                    <span aria-live="polite" aria-atomic="true">
+                      {copied ? "Copiado" : "Colar"}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* Botão CTA principal */}
@@ -237,7 +293,9 @@ export default function Hero() {
                     background: "linear-gradient(105deg, transparent 20%, rgba(255,255,255,0.08) 50%, transparent 80%)",
                   }}
                 />
-                <span className="relative">Ver preço total em Kwanzas</span>
+                <span className="relative">
+                  {heroMode === "xianyu" ? "Pesquisar por palavras na Xianyu" : "Ver preço total em Kwanzas"}
+                </span>
                 <ArrowRight className="relative cta-arrow w-4 h-4" />
               </button>
 
@@ -262,7 +320,13 @@ export default function Hero() {
                     }}
                   >
                     {i > 0 && <span aria-hidden="true" className="h-2.5 w-px bg-ink-200" />}
-                    {store.name}
+                    {store.href ? (
+                      <Link href={store.href} className="text-emerald-700 underline underline-offset-2 hover:text-emerald-800">
+                        {store.name}
+                      </Link>
+                    ) : (
+                      store.name
+                    )}
                   </li>
                 ))}
               </ul>

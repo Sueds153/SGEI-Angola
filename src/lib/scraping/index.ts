@@ -131,5 +131,16 @@ export function isSupportedPlatform(url: string): string | null {
     // URL inválido: mantém o resultado como não suportado.
   }
 
+  // Para lojas não reconhecidas, permitir scraping genérico em vez de bloquear.
+  // Isso permite que o motor de preços extraia o preço de qualquer site.
+  try {
+    const parsed = new URL(url);
+    if (["http:", "https:"].includes(parsed.protocol)) {
+      return "other";
+    }
+  } catch {
+    // URL inválido
+  }
+
   return null;
 }

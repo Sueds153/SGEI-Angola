@@ -681,6 +681,9 @@
   .ml-2 {
     margin-left: calc(var(--spacing) * 2);
   }
+  .ml-3\.5 {
+    margin-left: calc(var(--spacing) * 3.5);
+  }
   .ml-auto {
     margin-left: auto;
   }
@@ -1113,6 +1116,9 @@
   }
   .min-w-\[180px\] {
     min-width: 180px;
+  }
+  .min-w-\[200px\] {
+    min-width: 200px;
   }
   .flex-1 {
     flex: 1;
@@ -3579,6 +3585,11 @@
       border-color: var(--color-brand-500);
     }
   }
+  .focus-within\:border-emerald-600 {
+    &:focus-within {
+      border-color: var(--color-emerald-600);
+    }
+  }
   .focus-within\:bg-white {
     &:focus-within {
       background-color: var(--color-white);
@@ -3595,6 +3606,14 @@
       --tw-ring-color: color-mix(in srgb, #3b82f6 10%, transparent);
       @supports (color: color-mix(in lab, red, red)) {
         --tw-ring-color: color-mix(in oklab, var(--color-brand-500) 10%, transparent);
+      }
+    }
+  }
+  .focus-within\:ring-emerald-600\/10 {
+    &:focus-within {
+      --tw-ring-color: color-mix(in srgb, oklch(59.6% 0.145 163.225) 10%, transparent);
+      @supports (color: color-mix(in lab, red, red)) {
+        --tw-ring-color: color-mix(in oklab, var(--color-emerald-600) 10%, transparent);
       }
     }
   }
