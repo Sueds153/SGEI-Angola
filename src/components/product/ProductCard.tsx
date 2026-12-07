@@ -54,27 +54,42 @@ export function ProductCard({ product, compact }: ProductCardProps) {
     SHEIN: "SHEIN",
     ALIEXPRESS: "AliExpress",
     VINTED: "Vinted",
+    XIANYU: "Xianyu China",
     MOCK: "SHEIN",
     ADMIN: "Catálogo ImportEasy",
   };
   const sourceLabel = sourceLabels[safeProduct.source] || safeProduct.source;
+  const productHref =
+    safeProduct.source === "XIANYU"
+      ? `/produto/externo/${product.slug}`
+      : `/produto/${product.slug}`;
 
   return (
     <Link
-      href={`/produto/${product.slug}`}
+      href={productHref}
       className="product-card-link group block transition-transform duration-150 active:scale-[0.99]"
     >
       <div className={cn("relative bg-ink-100 rounded-md overflow-hidden aspect-[3/4] sm:aspect-[4/5]", compact && "aspect-[3/4] sm:aspect-[4/5]")}>
         {image && !imageError ? (
-          <Image
-            src={image}
-            alt={product.name}
-            fill
-            sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 23vw"
-            unoptimized={!image.startsWith("/")}
-            onError={() => setImageError(true)}
-            className="product-card-image object-cover"
-          />
+          image.startsWith("/") ? (
+            <Image
+              src={image}
+              alt={product.name}
+              fill
+              sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 23vw"
+              onError={() => setImageError(true)}
+              className="product-card-image object-cover"
+            />
+          ) : (
+            <img
+              src={image}
+              alt={product.name}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setImageError(true)}
+              className="product-card-image h-full w-full object-cover"
+            />
+          )
         ) : (
           <div className="w-full h-full grid place-items-center text-ink-300">
             <ShoppingBag className="h-10 w-10" />

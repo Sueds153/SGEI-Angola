@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { PAYMENT_METHOD_LABELS, formatDateTime, formatKz } from "@/lib/types";
 import Link from "next/link";
 import { ExternalLink, FileText } from "lucide-react";
+import { XianyuSubscriptionsManager } from "@/components/admin/XianyuSubscriptionsManager";
 
 export const metadata: Metadata = { title: "Pagamentos" };
 export const dynamic = "force-dynamic";
@@ -123,6 +124,7 @@ export default async function AdminPagamentosPage() {
           </table>
         </div>
       </Card>
+      <XianyuSubscriptionsManager />
     </div>
   );
 }

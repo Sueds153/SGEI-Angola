@@ -91,6 +91,23 @@ export function extractProductId(url: string): { platform: string; id: string } 
         }
       }
     }
+    // Xianyu / Goofish
+    if (
+      hostname.includes('goofish.com') ||
+      hostname === '2.taobao.com' ||
+      hostname === 'm.tb.cn'
+    ) {
+      const idFromQuery =
+        searchParams.get('id') || searchParams.get('itemId') || searchParams.get('item_id');
+      if (idFromQuery && /^\d{6,}$/.test(idFromQuery)) {
+        return { platform: 'xianyu', id: idFromQuery };
+      }
+      const match = url.match(/\/item\/(\d{6,})/i) || url.match(/(\d{9,})/);
+      if (match) {
+        return { platform: 'xianyu', id: match[1] };
+      }
+      return { platform: 'xianyu', id: 'share' };
+    }
   } catch {
     // URL inválida
   }

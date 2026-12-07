@@ -133,16 +133,25 @@ export function ProductDetail({ product }: { product: NormalizedProduct }) {
       <div>
         <div className="relative aspect-square md:aspect-[4/5] rounded-[24px] overflow-hidden bg-ink-100">
           {product.images && product.images.length > 0 ? (
-            <Image
-              key={product.images[activeImage]}
-              src={product.images[activeImage]}
-              alt={product.name}
-              fill
-              sizes="(max-width: 1024px) 100vw, 55vw"
-              priority
-              unoptimized={!product.images[activeImage].startsWith("/")}
-              className="object-cover product-image-enter"
-            />
+            product.images[activeImage]?.startsWith("/") ? (
+              <Image
+                key={product.images[activeImage]}
+                src={product.images[activeImage]}
+                alt={product.name}
+                fill
+                sizes="(max-width: 1024px) 100vw, 55vw"
+                priority
+                className="object-cover product-image-enter"
+              />
+            ) : (
+              <img
+                key={product.images[activeImage]}
+                src={product.images[activeImage]}
+                alt={product.name}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover product-image-enter"
+              />
+            )
           ) : (
             <div className="w-full h-full grid place-items-center text-ink-400">
               <PackageIcon className="h-20 w-20" />
@@ -160,14 +169,22 @@ export function ProductDetail({ product }: { product: NormalizedProduct }) {
                     activeImage === i ? "ring-ink-900" : "ring-transparent hover:ring-ink-300"
                   )}
                 >
-                  <Image
-                    src={img}
-                    alt={`Imagem ${i + 1} de ${product.name}`}
-                    fill
-                    sizes="20vw"
-                    unoptimized={!img.startsWith("/")}
-                    className="object-cover"
-                  />
+                  {img.startsWith("/") ? (
+                    <Image
+                      src={img}
+                      alt={`Imagem ${i + 1} de ${product.name}`}
+                      fill
+                      sizes="20vw"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={img}
+                      alt={`Imagem ${i + 1} de ${product.name}`}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  )}
                 </button>
               ))}
             </div>
@@ -392,6 +409,24 @@ export function ProductDetail({ product }: { product: NormalizedProduct }) {
             <InfoLine icon={<Sparkles className="h-4 w-4" />} text="Rastreio ponto a ponto" />
           </div>
 
+          {product.xianyuMeta && (
+            <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-1.5">
+              <p className="font-semibold">
+                Anúncio Xianyu (segunda mão na China) · {product.xianyuMeta.conditionSummary}
+              </p>
+              {product.xianyuMeta.riskAlerts.length > 0 && (
+                <ul className="space-y-0.5 text-amber-900">
+                  {product.xianyuMeta.riskAlerts.map((alert, idx) => (
+                    <li key={idx}>• {alert}</li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-amber-800">
+                Artigo único sujeito a confirmação de disponibilidade pela equipa ImportEasy antes da compra.
+              </p>
+            </div>
+          )}
+
           {product.description && (
             <div className="mt-10 pt-8 border-t border-ink-200">
               <h3 className="text-lg font-semibold text-ink-900">Sobre o produto</h3>
@@ -419,6 +454,7 @@ function getSourceDisplayName(source: string): string {
     SHEIN: "Shein",
     ALIEXPRESS: "AliExpress",
     VINTED: "Vinted",
+    XIANYU: "Xianyu (Goofish)",
     MOCK: "Demo",
     ADMIN: "Catálogo",
   };

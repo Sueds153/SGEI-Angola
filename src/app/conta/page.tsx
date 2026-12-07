@@ -1,5 +1,6 @@
 import { Container, Card } from "@/components/ui";
 import { AccountForms } from "@/components/account/AccountForms";
+import { XianyuPlanPanel } from "@/components/account/XianyuPlanPanel";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -21,6 +22,9 @@ export default function ContaPage() {
       </p>
       <Card className="mt-6 p-6">
         <AccountForms />
+      </Card>
+      <Card className="mt-6 p-6">
+        <XianyuPlanPanel />
       </Card>
     </Container>
   );

@@ -81,6 +81,63 @@ if (isBuildTime) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS xianyu_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE,
+      plan_code TEXT NOT NULL DEFAULT 'PRO',
+      status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT',
+      daily_search_limit INTEGER NOT NULL DEFAULT 25,
+      reference TEXT,
+      proof_url TEXT,
+      notes TEXT,
+      starts_at TEXT,
+      expires_at TEXT,
+      approved_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS xianyu_search_cache (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      query_key TEXT NOT NULL UNIQUE,
+      original_query TEXT NOT NULL,
+      zh_query TEXT NOT NULL,
+      results_json TEXT NOT NULL,
+      item_count INTEGER NOT NULL DEFAULT 0,
+      provider_used TEXT NOT NULL DEFAULT 'mock',
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS xianyu_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      external_id TEXT NOT NULL UNIQUE,
+      source_url TEXT NOT NULL,
+      title_original_zh TEXT NOT NULL,
+      title_pt TEXT NOT NULL,
+      description_pt TEXT,
+      price_cny REAL NOT NULL,
+      seller_name TEXT,
+      seller_credit TEXT,
+      seller_sales INTEGER DEFAULT 0,
+      location TEXT,
+      condition_summary TEXT,
+      battery_health TEXT,
+      risk_level TEXT NOT NULL DEFAULT 'CAUTION',
+      risk_alerts_json TEXT,
+      images_json TEXT,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS xianyu_search_usage (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_key TEXT NOT NULL,
+      usage_date TEXT NOT NULL,
+      search_count INTEGER NOT NULL DEFAULT 0,
+      last_query TEXT,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(actor_key, usage_date)
+    );
   `);
   db = drizzle(sqlite, { schema }) as unknown as AppDatabase;
   console.log("[DB] Using SQLite for development at:", dbPath);

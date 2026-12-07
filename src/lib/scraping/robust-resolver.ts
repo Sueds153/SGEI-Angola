@@ -557,6 +557,7 @@ function createManualPriceFallback(url: string, platform: string, error: string,
     ALIEXPRESS: "AliExpress",
     SHEIN: "SHEIN",
     VINTED: "Vinted",
+    XIANYU: "Xianyu (Goofish)",
   };
   
   return {
@@ -564,7 +565,7 @@ function createManualPriceFallback(url: string, platform: string, error: string,
     status: "needs_price",
     platform: platformNames[platform] || platform,
     title: `Artigo ${platformNames[platform] || platform}`,
-    currency: platform === "VINTED" ? "EUR" : "USD",
+    currency: platform === "VINTED" ? "EUR" : platform === "XIANYU" ? "CNY" : "USD",
     images: [],
     sourceUrl: url,
     estimatedDays: 18,
@@ -637,8 +638,55 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
     aliexpress: "AliExpress",
     shein: "SHEIN",
     vinted: "Vinted",
+    xianyu: "Xianyu (Goofish)",
   };
   const displayPlatform = platformNames[platform] || platform.toUpperCase();
+
+  // Links Xianyu/Goofish: tenta primeiro cache interno de itens curados; caso contrário pede preço em CNY sem scraping direto bloqueado.
+  if (platform === "xianyu") {
+    const extracted = extractProductId(url);
+    if (extracted?.id && extracted.id !== "share") {
+      const { getXianyuProductByExternalId } = await import("@/lib/xianyu/service");
+      const cachedProduct = await getXianyuProductByExternalId(extracted.id);
+      if (cachedProduct && cachedProduct.originalPriceUsd) {
+        const config = await loadPricingConfig();
+        const { convertToAoaCents, getExchangeRatesFromConfig } = await import("@/lib/currency");
+        const rates = getExchangeRatesFromConfig(config);
+        const subtotalCents = convertToAoaCents(cachedProduct.originalPriceUsd, "CNY", rates);
+        const breakdown = calculatePrice(
+          { productPriceUsd: subtotalCents / (config.exchangeRateUsdToAoa * 100), quantity: 1, weightGrams: cachedProduct.weightGrams },
+          config
+        );
+        return {
+          success: true,
+          status: "found",
+          platform: displayPlatform,
+          source: "XIANYU",
+          productId: cachedProduct.id,
+          externalId: cachedProduct.externalId || extracted.id,
+          title: cachedProduct.name,
+          price: cachedProduct.originalPriceUsd,
+          currency: "CNY",
+          images: cachedProduct.images,
+          defaultImage: cachedProduct.defaultImage || undefined,
+          sourceUrl: url,
+          estimatedTotalAOA: Math.round(breakdown.totalCents / 100),
+          exchangeRate: rates.CNY_TO_AOA,
+          serviceFee: Math.round(breakdown.serviceFeeCents / 100),
+          logisticsFee: Math.round(breakdown.logisticsFeeCents / 100),
+          deliveryFee: Math.round(breakdown.deliveryFeeCents / 100),
+          estimatedDays: 20,
+          attempts: [{ method: "xianyu_cache", success: true, durationMs: 0 }],
+        };
+      }
+    }
+    return createManualPriceFallback(
+      url,
+      "XIANYU",
+      "Indica o preço em Yuan (¥) mostrado no anúncio da Goofish/Xianyu.",
+      [{ method: "xianyu_manual_cny", success: true, durationMs: 0 }]
+    );
+  }
   
   // Verifica cache de falhas recentes
   const cachedFailure = getCachedFailure(url);

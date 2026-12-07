@@ -17,7 +17,7 @@ export type OrderStatus =
 
 export type PaymentStatus = "WAITING" | "SENT" | "REVIEW" | "PAID" | "REJECTED" | "EXPIRED";
 export type PaymentMethod = "BANK_TRANSFER" | "REFERENCE" | "DIGITAL" | "CASH";
-export type ProductSource = "MOCK" | "ADMIN" | "SHEIN" | "ALIEXPRESS" | "VINTED";
+export type ProductSource = "MOCK" | "ADMIN" | "SHEIN" | "ALIEXPRESS" | "VINTED" | "XIANYU";
 export type ProductStatus = "ACTIVE" | "ARCHIVED" | "PENDING";
 export type MarginStatus = "SAFE" | "WARNING" | "BLOCKED";
 export type UserRole = "admin" | "customer";
@@ -48,6 +48,17 @@ export interface NormalizedProduct {
   batteryHealth?: string | null;
   /** Data de publicação confirmada pela loja de origem; não é a data de recolha. */
   publishedAt?: Date | string | null;
+  /** Metadados opcionais específicos de anúncios da Xianyu (Goofish). */
+  xianyuMeta?: {
+    titleOriginalZh: string;
+    sellerName: string | null;
+    sellerCredit: string | null;
+    sellerSales: number;
+    location: string | null;
+    conditionSummary: string | null;
+    riskLevel: "SAFE" | "CAUTION" | "HIGH_RISK";
+    riskAlerts: string[];
+  } | null;
 }
 
 export interface NormalizedVariant {

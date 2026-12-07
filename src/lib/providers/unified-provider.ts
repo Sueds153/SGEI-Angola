@@ -6,6 +6,8 @@ import type { NormalizedProduct, ProductSource } from "@/lib/types";
 import { isAliExpressUrl, extractAliExpressProductId } from "./aliexpress-provider";
 import { isVintedUrl, extractVintedItemId } from "./vinted-provider";
 import { extractProductIdFromSheinUrl, isValidHttpUrl } from "@/lib/utils";
+import { getXianyuProductByExternalId } from "@/lib/xianyu/service";
+import { extractXianyuItemId, isXianyuUrl } from "@/lib/xianyu/client";
 
 export type UnifiedProvider = typeof unifiedProvider;
 
@@ -101,10 +103,16 @@ export const unifiedProvider = {
       if (product) providerCache.set(getCacheKey("VINTED", product.externalId!), product);
       return product;
     }
+    if (slug.startsWith("xianyu-")) {
+      return getXianyuProductByExternalId(slug);
+    }
     return null;
   },
 
   async getProductByExternalId(externalId: string): Promise<NormalizedProduct | null> {
+    if (externalId.startsWith("xianyu-")) {
+      return getXianyuProductByExternalId(externalId);
+    }
     // Tenta admin primeiro
     const admin = await adminCatalogProvider.getProductByExternalId(externalId);
     if (admin) return admin;

@@ -443,6 +443,14 @@ export {
 // Scraper run history (automatic daily product collection).
 export { scraperRuns } from "./schema-scraper";
 
+// Xianyu (Goofish) search cache, subscriptions, items and daily quotas.
+export {
+  xianyuSubscriptions,
+  xianyuSearchCache,
+  xianyuItems,
+  xianyuSearchUsage,
+} from "./schema-xianyu";
+
 // ==================== MANUAL REVIEW QUEUE ====================
 export const manualReviewQueue = pgTable(
   "manual_review_queue",
