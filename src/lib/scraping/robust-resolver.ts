@@ -716,7 +716,7 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
     // O resolver universal baseia-se em OpenGraph/regex sem validar o ID do
     // artigo. Para estes marketplaces seria suficiente para voltar a mostrar
     // recomendações como se fossem o produto pedido.
-    const requiresProductIdentity = platform === "shein" || platform === "aliexpress";
+    const requiresProductIdentity = platform === "shein" || platform === "aliexpress" || platform === "vinted";
     if (universalResult.success && universalResult.status === "found" && !requiresProductIdentity) {
       return { ...universalResult, sourceUrl: url };
     }

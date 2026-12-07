@@ -192,13 +192,22 @@ export async function resolveAndScrapeUrl(rawInput: string): Promise<ResolvedPro
               });
             }
             if (item.offers) {
-              const offers = Array.isArray(item.offers) ? item.offers[0] : item.offers;
-              const p = parseFloat(String(offers.price || offers.lowPrice || "0"));
+              const offersArr = Array.isArray(item.offers) ? item.offers : [item.offers];
+              // Para Vinted: o JSON-LD pode ter múltiplas ofertas (artigo + taxa de proteção).
+              // A taxa de proteção = 0,70€ + 5% do artigo. Ex: artigo 10€ → taxa 1,20€.
+              // Escolhemos o MAIOR preço > 1 EUR (o preço do artigo, não a taxa).
+              let bestPrice = 0;
+              for (const offer of offersArr) {
+                const p = parseFloat(String(offer.price || offer.lowPrice || "0"));
+                if (p > bestPrice) bestPrice = p;
+              }
               // Para Vinted: rejeita preços abaixo de 1 EUR (evita capturar taxa de serviço 0,70 €)
               const minPrice = platform.key === "VINTED" ? 1 : 0;
-              if (p > minPrice && !price) {
-                price = p;
-                if (offers.priceCurrency) currency = offers.priceCurrency.toUpperCase();
+              if (bestPrice > minPrice && !price) {
+                price = bestPrice;
+                // Pega currency da primeira oferta que tenha
+                const firstWithCurrency = offersArr.find((o: any) => o.priceCurrency);
+                if (firstWithCurrency?.priceCurrency) currency = firstWithCurrency.priceCurrency.toUpperCase();
               }
             }
           }
