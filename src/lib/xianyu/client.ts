@@ -46,6 +46,15 @@ function normalizeImageUrl(raw: unknown): string | null {
 }
 
 function mapExternalRecord(record: Record<string, unknown>, idx: number): XianyuRawItem | null {
+  const sellerObj =
+    record.seller && typeof record.seller === "object"
+      ? (record.seller as Record<string, unknown>)
+      : null;
+  const detailObj =
+    record.detail && typeof record.detail === "object"
+      ? (record.detail as Record<string, unknown>)
+      : null;
+
   const id = String(
     record.item_id ?? record.num_iid ?? record.itemId ?? record.id ?? ""
   ).trim();
@@ -66,20 +75,38 @@ function mapExternalRecord(record: Record<string, unknown>, idx: number): Xianyu
   const externalId = id || `xy-${Date.now()}-${idx}`;
   const rawImages: unknown[] = Array.isArray(record.images)
     ? record.images
-    : Array.isArray(record.pics)
-      ? record.pics
-      : [record.pic_url, record.pic, record.image, record.img];
+    : Array.isArray(detailObj?.photos)
+      ? (detailObj.photos as unknown[])
+      : Array.isArray(record.pics)
+        ? record.pics
+        : [
+            record.imageUrl,
+            record.pic_url,
+            record.picUrl,
+            record.pic,
+            record.image,
+            record.img,
+          ];
 
   const images = rawImages
     .map(normalizeImageUrl)
     .filter((img): img is string => Boolean(img));
 
-  const sourceUrl =
-    typeof record.detail_url === "string" && record.detail_url.startsWith("http")
+  const candidateUrl =
+    typeof record.detail_url === "string"
       ? record.detail_url
-      : typeof record.url === "string" && record.url.startsWith("http")
-        ? record.url
-        : `https://www.goofish.com/item?id=${externalId}`;
+      : typeof record.itemUrl === "string"
+        ? record.itemUrl
+        : typeof record.url === "string"
+          ? record.url
+          : "";
+  const sourceUrl = candidateUrl.startsWith("http")
+    ? candidateUrl
+    : `https://www.goofish.com/item?id=${externalId}`;
+
+  const apifyLocation = [record.province, record.city]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .join(" · ");
 
   return {
     externalId,
@@ -90,7 +117,9 @@ function mapExternalRecord(record: Record<string, unknown>, idx: number): Xianyu
         ? record.desc
         : typeof record.description === "string"
           ? record.description
-          : undefined,
+          : typeof detailObj?.description === "string"
+            ? detailObj.description
+            : undefined,
     priceCny: priceRaw,
     images,
     sellerName:
@@ -98,20 +127,36 @@ function mapExternalRecord(record: Record<string, unknown>, idx: number): Xianyu
         ? record.nick
         : typeof record.seller_nick === "string"
           ? record.seller_nick
-          : undefined,
+          : typeof sellerObj?.nickName === "string"
+            ? sellerObj.nickName
+            : typeof sellerObj?.name === "string"
+              ? sellerObj.name
+              : undefined,
     sellerCredit:
       typeof record.zhima_credit === "string"
         ? record.zhima_credit
         : typeof record.seller_credit === "string"
           ? record.seller_credit
-          : undefined,
-    sellerSales: Number(record.sold_count ?? record.sales ?? record.num ?? 0) || 0,
+          : typeof sellerObj?.zhimaScore === "string"
+            ? sellerObj.zhimaScore
+            : typeof sellerObj?.reputation === "string"
+              ? sellerObj.reputation
+              : undefined,
+    sellerSales:
+      Number(
+        record.sold_count ??
+          record.sales ??
+          record.num ??
+          record.wantCount ??
+          detailObj?.wants ??
+          0
+      ) || 0,
     location:
       typeof record.area === "string"
         ? record.area
         : typeof record.location === "string"
           ? record.location
-          : undefined,
+          : apifyLocation || undefined,
   };
 }
 
@@ -284,6 +329,50 @@ function buildDemoXianyuResults(ptQuery: string, zhQuery: string): XianyuRawItem
   ];
 }
 
+async function searchViaApify(zhQuery: string): Promise<XianyuRawItem[] | null> {
+  const token = process.env.APIFY_API_TOKEN;
+  if (!token) return null;
+
+  const rawActor =
+    process.env.XIANYU_APIFY_ACTOR_ID || "pizani~xianyu-goofish-search-scraper";
+  const actorId = rawActor.replace("/", "~").trim();
+  const maxItemsRaw = Number(process.env.XIANYU_APIFY_MAX_ITEMS ?? 20);
+  const maxItems = Number.isFinite(maxItemsRaw) && maxItemsRaw > 0 ? Math.min(50, maxItemsRaw) : 20;
+
+  const inputPayload = actorId.includes("pizani")
+    ? { keywords: [zhQuery], maxItems, detailLevel: "summary" }
+    : { keyword: zhQuery, keywords: [zhQuery], maxItems, includeItemRecord: false };
+
+  const url = `https://api.apify.com/v2/acts/${encodeURIComponent(
+    actorId
+  )}/run-sync-get-dataset-items?token=${encodeURIComponent(
+    token
+  )}&timeout=22&maxItems=${maxItems}&format=json`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(inputPayload),
+    signal: AbortSignal.timeout(24_000),
+  });
+
+  if (!res.ok) {
+    console.warn(`[xianyu-client] Apify HTTP ${res.status}`);
+    return null;
+  }
+
+  const list = await res.json();
+  if (!Array.isArray(list)) return null;
+
+  return list
+    .map((entry: unknown, idx: number) =>
+      entry && typeof entry === "object"
+        ? mapExternalRecord(entry as Record<string, unknown>, idx)
+        : null
+    )
+    .filter((item): item is XianyuRawItem => item !== null);
+}
+
 export async function fetchXianyuSearchResults(
   ptQuery: string,
   zhQuery: string
@@ -292,6 +381,15 @@ export async function fetchXianyuSearchResults(
   providerUsed: string;
   isDemoData: boolean;
 }> {
+  try {
+    const apifyItems = await searchViaApify(zhQuery);
+    if (apifyItems && apifyItems.length > 0) {
+      return { items: apifyItems, providerUsed: "apify", isDemoData: false };
+    }
+  } catch (err) {
+    console.warn("[xianyu-client] Apify falhou, a tentar fallback:", err);
+  }
+
   try {
     const oneboundItems = await searchViaOnebound(zhQuery);
     if (oneboundItems && oneboundItems.length > 0) {

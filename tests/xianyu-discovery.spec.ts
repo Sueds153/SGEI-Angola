@@ -206,3 +206,49 @@ test("chama Onebound goodfish e curadoria mantém fallback limpo", async () => {
     if (prevGroq !== undefined) process.env.GROQ_API_KEY = prevGroq;
   }
 });
+
+test("chama Apify Goofish e normaliza seller, fotos e localização", async () => {
+  const prevFetch = globalThis.fetch;
+  const prevToken = process.env.APIFY_API_TOKEN;
+  const prevActor = process.env.XIANYU_APIFY_ACTOR_ID;
+  let calledUrl = "";
+
+  process.env.APIFY_API_TOKEN = "apify_test_token";
+  process.env.XIANYU_APIFY_ACTOR_ID = "pizani/xianyu-goofish-search-scraper";
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calledUrl = String(input);
+    return new Response(
+      JSON.stringify([
+        {
+          itemId: "1021492407753",
+          title: "iPhone 13 256g白色 全网通 国行 电池85%",
+          price: 700,
+          currency: "CNY",
+          city: "广西",
+          imageUrl: "https://img.alicdn.com/bao/uploaded/i1/test.jpg",
+          url: "https://www.goofish.com/item?id=1021492407753",
+        },
+      ]),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await fetchXianyuSearchResults("iPhone 13", "iPhone 13 国行 无锁");
+    expect(calledUrl).toContain(
+      "api.apify.com/v2/acts/pizani~xianyu-goofish-search-scraper/run-sync-get-dataset-items"
+    );
+    expect(res.providerUsed).toBe("apify");
+    expect(res.isDemoData).toBe(false);
+    expect(res.items[0].externalId).toBe("1021492407753");
+    expect(res.items[0].images).toEqual(["https://img.alicdn.com/bao/uploaded/i1/test.jpg"]);
+    expect(res.items[0].location).toBe("广西");
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevToken === undefined) delete process.env.APIFY_API_TOKEN;
+    else process.env.APIFY_API_TOKEN = prevToken;
+    if (prevActor === undefined) delete process.env.XIANYU_APIFY_ACTOR_ID;
+    else process.env.XIANYU_APIFY_ACTOR_ID = prevActor;
+  }
+});
