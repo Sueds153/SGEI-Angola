@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect } from "react";
 import {
   MessageSquare,
   Heart,
@@ -11,15 +11,12 @@ import {
   CheckCircle2,
   PlusCircle,
   Check,
-  Pause,
-  Play,
 } from "lucide-react";
 import Link from "next/link";
 import { CommunityFilters } from "@/components/community/CommunityFilters";
 import { formatNumber } from "@/lib/money";
 import {
   INITIAL_COMMUNITY_POSTS,
-  DYNAMIC_COMMENTS_STREAM,
   CommunityPost,
   generateInitialsAvatar,
 } from "@/lib/community-data";
@@ -68,8 +65,6 @@ export default function ComunidadePage() {
   const [conversations, setConversations] = useState<CommunityPost[]>(
     INITIAL_COMMUNITY_POSTS
   );
-  const [isLiveActive, setIsLiveActive] = useState(true);
-  const [newIncomingId, setNewIncomingId] = useState<number | null>(null);
 
   const [filters, setFilters] = useState<{
     platform?: string;
@@ -94,62 +89,6 @@ export default function ComunidadePage() {
     platform: "SHEIN" as "SHEIN" | "VINTED" | "ALIEXPRESS" | "ZARA",
     message: "",
   });
-
-  const streamIndexRef = useRef(0);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Ciclo dinâmico contínuo: injeta um novo depoimento a cada 5 a 7 segundos
-  useEffect(() => {
-    if (!isLiveActive) {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      return;
-    }
-
-    const scheduleNextComment = () => {
-      // Sorteia intervalo dinâmico entre 5000ms (5s) e 7000ms (7s)
-      const nextDelay = Math.floor(Math.random() * 2000) + 5000;
-
-      timerRef.current = setTimeout(() => {
-        const template =
-          DYNAMIC_COMMENTS_STREAM[
-            streamIndexRef.current % DYNAMIC_COMMENTS_STREAM.length
-          ];
-        streamIndexRef.current += 1;
-
-        const newId = Date.now();
-        const incomingPost: CommunityPost = {
-          ...template,
-          id: newId,
-          avatar: generateInitialsAvatar(template.user, streamIndexRef.current),
-          ref: `IE-${Math.floor(85100 + Math.random() * 890)}`,
-          timeAgo: "agora mesmo",
-        };
-
-        setNewIncomingId(newId);
-        setConversations((prev) => [incomingPost, ...prev]);
-
-        setStats((prev) => ({
-          ...prev,
-          totalPosts: prev.totalPosts + 1,
-          approvedPosts:
-            template.status === "ENTREGUE"
-              ? prev.approvedPosts + 1
-              : prev.approvedPosts,
-          verifiedPosts: template.verified
-            ? prev.verifiedPosts + 1
-            : prev.verifiedPosts,
-        }));
-
-        scheduleNextComment();
-      }, nextDelay);
-    };
-
-    scheduleNextComment();
-
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [isLiveActive]);
 
   // Atualiza periodicamente os rótulos de tempo relativo
   useEffect(() => {
@@ -259,7 +198,7 @@ export default function ComunidadePage() {
               Comunidade ImportEasy
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-ink-600 max-w-2xl">
-              Acompanha em direto os relatos de encomendas recebidas em Luanda e outras províncias,
+              Lê relatos de encomendas recebidas em Luanda e outras províncias,
               com prazos reais de entrega e validação de compras na SHEIN, Vinted, AliExpress e Zara.
             </p>
           </div>
@@ -290,41 +229,6 @@ export default function ComunidadePage() {
                 Luanda · Carga Semanal
               </span>
             </div>
-          </div>
-
-          {/* Barra de controlo dinâmico em tempo real */}
-          <div className="mb-4 bg-white rounded-xl border border-ink-200 px-4 py-2.5 flex items-center justify-between text-xs text-ink-700">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                {isLiveActive && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                )}
-                <span className={`relative inline-flex rounded-full h-2 w-2 ${isLiveActive ? "bg-emerald-600" : "bg-ink-400"}`}></span>
-              </span>
-              <span className="font-medium text-ink-800">
-                {isLiveActive
-                  ? "Atualizações em direto (novos comentários a cada 5 a 7 segundos)"
-                  : "Fluxo em direto pausado"}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsLiveActive((prev) => !prev)}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-800 underline underline-offset-2 transition"
-            >
-              {isLiveActive ? (
-                <>
-                  <Pause className="w-3 h-3" />
-                  <span>Pausar</span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-3 h-3" />
-                  <span>Retomar</span>
-                </>
-              )}
-            </button>
           </div>
 
           {/* Botão de partilha e formulário */}
@@ -534,7 +438,6 @@ export default function ComunidadePage() {
                 <ConversationCard
                   key={conv.id}
                   conversation={conv}
-                  isNew={conv.id === newIncomingId}
                 />
               ))}
             </div>
@@ -565,10 +468,8 @@ export default function ComunidadePage() {
 
 function ConversationCard({
   conversation,
-  isNew = false,
 }: {
   conversation: CommunityPost;
-  isNew?: boolean;
 }) {
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(conversation.likes || 0);
@@ -591,9 +492,9 @@ function ConversationCard({
 
   return (
     <article
-      className={`rounded-xl border p-4 sm:p-4.5 bg-white transition duration-200 ${
-        isNew ? "animate-slide-down border-brand-300" : "border-ink-200 hover:border-ink-300"
-      } ${conversation.isOwn ? "bg-brand-50/20" : ""}`}
+      className={`rounded-xl border border-ink-200 p-4 sm:p-4.5 bg-white transition duration-200 hover:border-ink-300 ${
+        conversation.isOwn ? "bg-brand-50/20" : ""
+      }`}
     >
       <div className="flex items-start gap-3">
         {/* Avatar */}
@@ -624,11 +525,6 @@ function ConversationCard({
                 >
                   <CheckCircle2 className="w-2.5 h-2.5 text-brand-600" />
                   <span>Verificado</span>
-                </span>
-              )}
-              {isNew && (
-                <span className="inline-flex items-center text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-                  Novo
                 </span>
               )}
               <span className="text-ink-300">·</span>
