@@ -9,9 +9,10 @@ interface AdminSubRow {
   userId: number;
   planCode: string;
   status: string;
-  dailySearchLimit: number;
+  amountKz: number;
   reference: string | null;
-  expiresAt: string | null;
+  paymentReference: string | null;
+  subscriptionExpiresAt: string | null;
   email: string | null;
   phone: string | null;
   customerName: string | null;
@@ -39,13 +40,13 @@ export function XianyuSubscriptionsManager() {
     load();
   }, []);
 
-  async function handleAction(subscriptionId: number, action: "APPROVE" | "CANCEL") {
-    setBusyId(subscriptionId);
+  async function handleAction(paymentRequestId: number, action: "APPROVE" | "REJECT") {
+    setBusyId(paymentRequestId);
     try {
       const res = await fetch("/api/admin/xianyu/subscriptions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscriptionId, action, days: 30 }),
+        body: JSON.stringify({ paymentRequestId, action }),
       });
       if (res.ok) await load();
     } finally {
@@ -78,7 +79,7 @@ export function XianyuSubscriptionsManager() {
                 <th className="px-5 py-3 text-left font-medium">Plano</th>
                 <th className="px-5 py-3 text-left font-medium">Referência</th>
                 <th className="px-5 py-3 text-left font-medium">Estado</th>
-                <th className="px-5 py-3 text-left font-medium">Validade</th>
+                <th className="px-5 py-3 text-left font-medium">Valor</th>
                 <th className="px-5 py-3 text-right font-medium">Ação</th>
               </tr>
             </thead>
@@ -92,33 +93,36 @@ export function XianyuSubscriptionsManager() {
                     <div className="text-xs text-ink-500">{row.phone || row.email || ""}</div>
                   </td>
                   <td className="px-5 py-3 font-medium">
-                    {row.planCode} ({row.dailySearchLimit}/dia)
+                    {row.planCode} ({row.amountKz.toLocaleString("pt-PT")} Kz)
                   </td>
-                  <td className="px-5 py-3 text-ink-600">{row.reference || "—"}</td>
+                <td className="px-5 py-3 text-ink-600">
+                  <span className="block">Pedido: {row.reference || "—"}</span>
+                  <span className="block text-xs">Pagamento: {row.paymentReference || "não indicado"}</span>
+                </td>
                   <td className="px-5 py-3 font-semibold">{row.status}</td>
                   <td className="px-5 py-3 text-xs text-ink-600">
-                    {row.expiresAt ? new Date(row.expiresAt).toLocaleDateString("pt-PT") : "—"}
+                    {row.subscriptionExpiresAt ? new Date(row.subscriptionExpiresAt).toLocaleDateString("pt-PT") : "—"}
                   </td>
                   <td className="px-5 py-3 text-right">
                     <div className="inline-flex items-center gap-2">
-                      {row.status !== "ACTIVE" && (
+                      {row.status === "PENDING_PAYMENT" && (
                         <button
                           type="button"
                           disabled={busyId === row.id}
                           onClick={() => handleAction(row.id, "APPROVE")}
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
-                          <Check className="h-3.5 w-3.5" /> Ativar 30d
+                          <Check className="h-3.5 w-3.5" /> Confirmar pagamento
                         </button>
                       )}
-                      {row.status === "ACTIVE" && (
+                      {row.status === "PENDING_PAYMENT" && (
                         <button
                           type="button"
                           disabled={busyId === row.id}
-                          onClick={() => handleAction(row.id, "CANCEL")}
+                          onClick={() => handleAction(row.id, "REJECT")}
                           className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                         >
-                          <X className="h-3.5 w-3.5" /> Cancelar
+                          <X className="h-3.5 w-3.5" /> Rejeitar
                         </button>
                       )}
                     </div>

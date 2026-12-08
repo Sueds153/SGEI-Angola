@@ -3,10 +3,16 @@ import { db } from "@/db";
 import { xianyuItems, xianyuSearchCache } from "@/db/schema";
 import type { SessionPayload } from "@/lib/auth";
 import type { NormalizedProduct } from "@/lib/types";
-import { getXianyuAccessStatus, incrementXianyuUsage, isXianyuEnabled } from "./access";
+import { getXianyuAccessStatus, isXianyuEnabled, releaseXianyuSearch, reserveXianyuSearch } from "./access";
 import { curateXianyuItems, translateAndOptimizeXianyuQuery } from "./ai-curator";
 import { fetchXianyuSearchResults } from "./client";
-import { isTrustedXianyuSeller, normalizeXianyuQueryKey, preFilterXianyuItems } from "./pre-filter";
+import {
+  filterTrustedXianyuItems,
+  isTrustedXianyuSeller,
+  normalizeXianyuQueryKey,
+  preFilterXianyuItems,
+  XIANYU_MAX_SEARCH_RESULTS,
+} from "./pre-filter";
 import type { XianyuCuratedItem, XianyuRiskLevel, XianyuSearchResponse } from "./types";
 
 const SEARCH_CACHE_TTL_MS = 1000 * 60 * 60 * 18; // 18 horas
@@ -150,18 +156,9 @@ export async function getCachedXianyuSearch(rawQuery: string): Promise<{
     );
     if (hasUntranslatedDisplayText) return null;
 
-    const safeItems = items.map((item) => {
-      if (
-        item.riskLevel !== "SAFE" ||
-        isTrustedXianyuSeller({ sellerCredit: item.sellerCredit || undefined, sellerSales: item.sellerSales })
-      ) return item;
-      return {
-        ...item,
-        riskLevel: "CAUTION" as const,
-        conditionSummary: "A reputação do vendedor não está confirmada",
-        riskAlerts: Array.from(new Set([...item.riskAlerts, "Confirmar reputação e histórico do vendedor"])),
-      };
-    });
+    const safeItems = items.filter((item) =>
+      isTrustedXianyuSeller({ sellerCredit: item.sellerCredit || undefined, sellerSales: item.sellerSales })
+    ).slice(0, XIANYU_MAX_SEARCH_RESULTS);
 
     return {
       zhQuery: row.zhQuery,
@@ -258,6 +255,25 @@ export async function searchXianyu(params: {
     };
   }
 
+  if (!params.forceRefresh) {
+    const cached = await getCachedXianyuSearch(normalizedQuery);
+    if (cached) {
+      return {
+        enabled: true,
+        query: params.query,
+        normalizedQuery,
+        zhQuery: cached.zhQuery,
+        cached: true,
+        providerUsed: cached.providerUsed,
+        isDemoData: cached.providerUsed === "demo",
+        access: access.allowed ? access : { ...access, allowed: true, reason: undefined },
+        items: cached.items,
+        totalBeforeFilter: cached.items.length,
+        filteredOutCount: 0,
+      };
+    }
+  }
+
   if (!access.allowed) {
     return {
       enabled: true,
@@ -274,40 +290,47 @@ export async function searchXianyu(params: {
     };
   }
 
-  if (!params.forceRefresh) {
-    const cached = await getCachedXianyuSearch(normalizedQuery);
-    if (cached) {
-      return {
-        enabled: true,
-        query: params.query,
-        normalizedQuery,
-        zhQuery: cached.zhQuery,
-        cached: true,
-        providerUsed: cached.providerUsed,
-        isDemoData: cached.providerUsed === "demo",
-        access,
-        items: cached.items,
-        totalBeforeFilter: cached.items.length,
-        filteredOutCount: 0,
-      };
-    }
+  const reserved = await reserveXianyuSearch(params.session, params.ip, normalizedQuery);
+  if (!reserved) {
+    const latestAccess = await getXianyuAccessStatus(params.session, params.ip);
+    return {
+      enabled: true,
+      query: params.query,
+      normalizedQuery,
+      zhQuery: "",
+      cached: false,
+      providerUsed: "blocked",
+      isDemoData: false,
+      access: latestAccess,
+      items: [],
+      totalBeforeFilter: 0,
+      filteredOutCount: 0,
+    };
   }
 
-  // 1. Traduz e otimiza a query PT -> ZH
-  const zhQuery = await translateAndOptimizeXianyuQuery(params.query);
+  let creditReserved = true;
+  try {
+    // 1. Traduz e otimiza a query PT -> ZH
+    const zhQuery = await translateAndOptimizeXianyuQuery(params.query);
 
-  // 2. Consulta API chinesa (ou modo demo quando sem chaves externas)
-  const fetched = await fetchXianyuSearchResults(params.query, zhQuery);
+    // 2. Consulta API chinesa (ou modo demo quando sem chaves externas)
+    const fetched = await fetchXianyuSearchResults(params.query, zhQuery);
+    if (fetched.isDemoData) {
+      await releaseXianyuSearch(params.session, params.ip);
+      creditReserved = false;
+    }
 
-  // 3. Pré-filtro determinístico (custo zero)
-  const { kept, removedCount } = preFilterXianyuItems(params.query, fetched.items);
+    // 3. Pré-filtro determinístico (custo zero)
+    const { kept: preFiltered, removedCount: preFilteredCount } = preFilterXianyuItems(params.query, fetched.items);
+    const kept = filterTrustedXianyuItems(preFiltered).slice(0, XIANYU_MAX_SEARCH_RESULTS);
+    const removedCount = preFilteredCount + preFiltered.length - kept.length;
 
-  // 4. Curadoria em lote pela IA (Gemini Flash JSON + fallback heurístico)
-  const curated = await curateXianyuItems(params.query, kept);
+    // 4. Curadoria em lote pela IA (Gemini Flash JSON + fallback heurístico)
+    const curated = await curateXianyuItems(params.query, kept, { skipAi: fetched.isDemoData });
 
   // 5. Guarda cache da busca + itens individuais + contabiliza quota diária
-  const expiresAt = new Date(Date.now() + SEARCH_CACHE_TTL_MS);
-  try {
+    const expiresAt = new Date(Date.now() + SEARCH_CACHE_TTL_MS);
+    if (!fetched.isDemoData) try {
     const existingCache = await db
       .select({ id: xianyuSearchCache.id })
       .from(xianyuSearchCache)
@@ -335,15 +358,14 @@ export async function searchXianyu(params: {
         .insert(xianyuSearchCache)
         .values({ ...cachePayload, createdAt: new Date() });
     }
-  } catch (err) {
-    console.warn("[xianyu] Falha ao guardar cache de busca:", err);
-  }
+    } catch (err) {
+      console.warn("[xianyu] Falha ao guardar cache de busca:", err);
+    }
 
-  await persistXianyuItems(curated);
-  await incrementXianyuUsage(params.session, params.ip, normalizedQuery);
-  const updatedAccess = await getXianyuAccessStatus(params.session, params.ip);
+    if (!fetched.isDemoData) await persistXianyuItems(curated);
+    const updatedAccess = await getXianyuAccessStatus(params.session, params.ip);
 
-  return {
+    return {
     enabled: true,
     query: params.query,
     normalizedQuery,
@@ -354,6 +376,14 @@ export async function searchXianyu(params: {
     access: updatedAccess,
     items: curated,
     totalBeforeFilter: fetched.items.length,
-    filteredOutCount: removedCount,
-  };
+      filteredOutCount: removedCount,
+    };
+  } catch (error) {
+    if (creditReserved) {
+      await releaseXianyuSearch(params.session, params.ip).catch((releaseError) => {
+        console.error("[xianyu] Falha ao devolver crédito reservado:", releaseError);
+      });
+    }
+    throw error;
+  }
 }

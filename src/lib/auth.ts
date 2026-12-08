@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { users, adminProfiles, customerProfiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import type { UserRole } from "./types";
+import { isExpectedLoginRole } from "./auth-role-policy";
 
 const isProductionBuild = process.env.NEXT_PHASE === "phase-production-build";
 const configuredJwtSecret = process.env.JWT_SECRET;
@@ -153,46 +154,10 @@ export async function findOrCreateCustomerByPhone(
 
 export async function authenticateAdmin(email: string, password: string) {
   const normalizedEmail = email.trim().toLowerCase();
-  let found = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
-
-  // Auto-bootstrap / garantia de acesso para o Superadmin Josué Miguel Sued
-  if (normalizedEmail === "josuemiguelsued@gmail.com" && password === "Sued#2026@ImportEasy!Kz9842") {
-    try {
-      if (found.length === 0) {
-        console.log("[Auth] A criar superadmin josuemiguelsued@gmail.com...");
-        const pwdHash = await hashPassword(password);
-        const [newAdmin] = await db
-          .insert(users)
-          .values({
-            email: normalizedEmail,
-            passwordHash: pwdHash,
-            role: "admin",
-            phone: "929423278",
-          })
-          .returning();
-        await db.insert(adminProfiles).values({ userId: newAdmin.id, name: "Josué Miguel Sued" });
-        return { userId: newAdmin.id, role: "admin" as const, email: normalizedEmail, name: "Josué Miguel Sued" };
-      } else {
-        const user = found[0];
-        // Garantir que a password e o papel de admin estão atualizados
-        const ok = user.passwordHash ? await verifyPassword(password, user.passwordHash) : false;
-        if (!ok || user.role !== "admin") {
-          const pwdHash = await hashPassword(password);
-          await db
-            .update(users)
-            .set({ passwordHash: pwdHash, role: "admin" })
-            .where(eq(users.id, user.id));
-        }
-        return { userId: user.id, role: "admin" as const, email: normalizedEmail, name: "Josué Miguel Sued" };
-      }
-    } catch (bootstrapErr) {
-      console.error("[Auth] Erro ao sincronizar superadmin:", bootstrapErr);
-    }
-  }
-
+  const found = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
   if (found.length === 0) return null;
   const user = found[0];
-  if (user.role !== "admin" || !user.passwordHash) return null;
+  if (!isExpectedLoginRole("admin", user.role) || !user.passwordHash) return null;
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;
   const profile = await db
@@ -206,14 +171,16 @@ export async function authenticateAdmin(email: string, password: string) {
 
 export async function authenticateCustomer(emailOrPhone: string, password: string) {
   const isEmail = /^[^@]+@[^@]+\.[^@]+$/.test(emailOrPhone);
+  const identifier = isEmail ? emailOrPhone.trim().toLowerCase() : emailOrPhone.trim();
   let found;
   if (isEmail) {
-    found = await db.select().from(users).where(eq(users.email, emailOrPhone)).limit(1);
+    found = await db.select().from(users).where(eq(users.email, identifier)).limit(1);
   } else {
-    found = await db.select().from(users).where(eq(users.phone, emailOrPhone)).limit(1);
+    found = await db.select().from(users).where(eq(users.phone, identifier)).limit(1);
   }
   if (found.length === 0) return null;
   const user = found[0];
+  if (!isExpectedLoginRole("customer", user.role)) return null;
   if (!user.passwordHash) return null;
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;

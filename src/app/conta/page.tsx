@@ -21,7 +21,7 @@ export default function ContaPage() {
         Inicia sessão para veres os teus pedidos.
       </p>
       <Card className="mt-6 p-6">
-        <AccountForms />
+        <div id="dados-conta"><AccountForms /></div>
       </Card>
       <Card className="mt-6 p-6">
         <XianyuPlanPanel />

@@ -1,4 +1,4 @@
-import { detectHeuristicRisk, isTrustedXianyuSeller, userWantsAccessoryOrParts } from "./pre-filter";
+import { detectHeuristicRisk, isTrustedXianyuSeller, userWantsAccessoryOrParts, XIANYU_MAX_SEARCH_RESULTS } from "./pre-filter";
 import type { XianyuCuratedItem, XianyuRawItem, XianyuRiskLevel } from "./types";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -95,20 +95,22 @@ function resolveSecondaryAiConfig(): {
   model: string;
   providerLabel: string;
 } | null {
-  if (process.env.FALLBACK_AI_API_KEY) {
-    return {
-      apiKey: process.env.FALLBACK_AI_API_KEY,
-      baseUrl: (process.env.FALLBACK_AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, ""),
-      model: process.env.FALLBACK_AI_MODEL || "gpt-4o-mini",
-      providerLabel: "fallback-ai",
-    };
-  }
+  // O DeepSeek é o fallback configurado para esta funcionalidade; dá-lhe
+  // prioridade sobre fornecedores genéricos que possam estar definidos.
   if (process.env.DEEPSEEK_API_KEY) {
     return {
       apiKey: process.env.DEEPSEEK_API_KEY,
       baseUrl: "https://api.deepseek.com",
       model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
       providerLabel: "deepseek",
+    };
+  }
+  if (process.env.FALLBACK_AI_API_KEY) {
+    return {
+      apiKey: process.env.FALLBACK_AI_API_KEY,
+      baseUrl: (process.env.FALLBACK_AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, ""),
+      model: process.env.FALLBACK_AI_MODEL || "gpt-4o-mini",
+      providerLabel: "fallback-ai",
     };
   }
   if (process.env.OPENAI_API_KEY) {
@@ -303,12 +305,14 @@ function translateSellerCredit(credit?: string): string | null {
  */
 export async function curateXianyuItems(
   ptQuery: string,
-  rawItems: XianyuRawItem[]
+  rawItems: XianyuRawItem[],
+  options: { skipAi?: boolean } = {}
 ): Promise<XianyuCuratedItem[]> {
-  const batch = rawItems.slice(0, 16);
+  const batch = rawItems.slice(0, XIANYU_MAX_SEARCH_RESULTS);
   if (batch.length === 0) return [];
 
   const heuristicList = batch.map(heuristicCurate);
+  if (options.skipAi) return heuristicList;
   const compactInput = batch.map((item) => ({
     externalId: item.externalId,
     titleZh: item.titleZh,
@@ -361,7 +365,10 @@ export async function curateXianyuItems(
       conditionSummary: ai.conditionSummary?.trim() && !/[\u3400-\u9fff]/.test(ai.conditionSummary)
         ? ai.conditionSummary.trim()
         : base.conditionSummary,
-      batteryHealth: ai.batteryHealth ?? base.batteryHealth,
+      batteryHealth:
+        ai.batteryHealth && !/[\u3400-\u9fff]/.test(ai.batteryHealth)
+          ? ai.batteryHealth
+          : base.batteryHealth,
       riskLevel: base.riskLevel === "HIGH_RISK" ? "HIGH_RISK" : validRisk,
       riskAlerts: combinedAlerts.filter((alert) => !/[\u3400-\u9fff]/.test(alert)),
       relevanceScore:

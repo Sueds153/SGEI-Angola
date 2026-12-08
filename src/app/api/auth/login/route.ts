@@ -2,24 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateAdmin, authenticateCustomer, createSession } from "@/lib/auth";
 import { db } from "@/db";
-import { auditLogs } from "@/db/schema";
-
-// Rate Limiter em Memória para Prevenção de Ataques de Força Bruta
-interface RateLimitRecord {
-  attempts: number;
-  blockedUntil: number;
-}
-const loginAttemptsMap = new Map<string, RateLimitRecord>();
-
-// Limpeza periódica do mapa a cada 30 minutos
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, record] of loginAttemptsMap.entries()) {
-    if (now > record.blockedUntil && record.attempts === 0) {
-      loginAttemptsMap.delete(key);
-    }
-  }
-}, 30 * 60 * 1000);
+import { auditLogs, loginAttempts } from "@/db/schema";
+import { eq, sql } from "drizzle-orm";
 
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutos de bloqueio
@@ -43,18 +27,6 @@ export async function POST(req: Request) {
   const clientIp = getClientIp(req);
   const now = Date.now();
 
-  // Verificação de Rate Limit
-  const rateLimit = loginAttemptsMap.get(clientIp);
-  if (rateLimit && rateLimit.blockedUntil > now) {
-    const minutesRemaining = Math.ceil((rateLimit.blockedUntil - now) / 60000);
-    return NextResponse.json(
-      {
-        error: `Acesso temporariamente bloqueado por motivos de segurança. Tente novamente dentro de ${minutesRemaining} minuto(s).`,
-      },
-      { status: 429 }
-    );
-  }
-
   const body = await req.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
@@ -65,16 +37,38 @@ export async function POST(req: Request) {
   const identifier = (parsed.data.emailOrPhone || parsed.data.email || "").trim();
 
   try {
+    const [rateLimit] = await db.select().from(loginAttempts).where(eq(loginAttempts.ip, clientIp)).limit(1);
+    if (rateLimit?.lockedUntil && rateLimit.lockedUntil.getTime() > now) {
+      const minutesRemaining = Math.ceil((rateLimit.lockedUntil.getTime() - now) / 60000);
+      return NextResponse.json({ error: `Acesso temporariamente bloqueado. Tenta novamente dentro de ${minutesRemaining} minuto(s).` }, { status: 429 });
+    }
+
+    const recordFailedAttempt = async () => {
+      const currentTime = new Date();
+      const lockUntil = new Date(now + LOCKOUT_DURATION_MS);
+      const [record] = await db.insert(loginAttempts).values({
+        ip: clientIp,
+        attempts: 1,
+        lockedUntil: null,
+        updatedAt: currentTime,
+      }).onConflictDoUpdate({
+        target: loginAttempts.ip,
+        set: {
+          attempts: sql`CASE WHEN ${loginAttempts.lockedUntil} IS NOT NULL AND ${loginAttempts.lockedUntil} <= ${currentTime} THEN 1 ELSE ${loginAttempts.attempts} + 1 END`,
+          lockedUntil: sql`CASE WHEN ${loginAttempts.lockedUntil} IS NOT NULL AND ${loginAttempts.lockedUntil} > ${currentTime} THEN ${loginAttempts.lockedUntil} WHEN ${loginAttempts.lockedUntil} IS NULL AND ${loginAttempts.attempts} + 1 >= ${MAX_ATTEMPTS} THEN ${lockUntil} ELSE NULL END`,
+          updatedAt: currentTime,
+        },
+      }).returning();
+      return record;
+    };
+
     if (role === "admin") {
       const admin = await authenticateAdmin(identifier, password);
       if (!admin) {
         // Incrementa tentativas falhadas
-        const currentAttempts = (rateLimit?.attempts || 0) + 1;
-        const isBlocked = currentAttempts >= MAX_ATTEMPTS;
-        loginAttemptsMap.set(clientIp, {
-          attempts: isBlocked ? 0 : currentAttempts,
-          blockedUntil: isBlocked ? now + LOCKOUT_DURATION_MS : 0,
-        });
+        const failed = await recordFailedAttempt();
+        const currentAttempts = failed?.attempts ?? MAX_ATTEMPTS;
+        const isBlocked = Boolean(failed?.lockedUntil && failed.lockedUntil.getTime() > now);
 
         // Trilha de Auditoria Bancária: Registro de Tentativa Não Autorizada
         try {
@@ -111,7 +105,7 @@ export async function POST(req: Request) {
       }
 
       // Sucesso no login de admin: limpa o rate limit
-      loginAttemptsMap.delete(clientIp);
+      await db.delete(loginAttempts).where(eq(loginAttempts.ip, clientIp));
 
       // Trilha de Auditoria: Registro de Login com Sucesso
       try {
@@ -140,12 +134,10 @@ export async function POST(req: Request) {
     // Login de Cliente Comum
     const customer = await authenticateCustomer(identifier, password);
     if (!customer) {
-      const currentAttempts = (rateLimit?.attempts || 0) + 1;
-      const isBlocked = currentAttempts >= MAX_ATTEMPTS;
-      loginAttemptsMap.set(clientIp, {
-        attempts: isBlocked ? 0 : currentAttempts,
-        blockedUntil: isBlocked ? now + LOCKOUT_DURATION_MS : 0,
-      });
+      const failed = await recordFailedAttempt();
+      if (failed?.lockedUntil && failed.lockedUntil.getTime() > now) {
+        return NextResponse.json({ error: "Limite de tentativas excedido. Acesso bloqueado por 15 minutos." }, { status: 429 });
+      }
 
       return NextResponse.json(
         { error: "Credenciais inválidas. Verifique o seu telefone/e-mail e palavra-passe." },
@@ -154,15 +146,15 @@ export async function POST(req: Request) {
     }
 
     // Sucesso cliente
-    loginAttemptsMap.delete(clientIp);
+    await db.delete(loginAttempts).where(eq(loginAttempts.ip, clientIp));
     await createSession({
       userId: customer.userId,
-      role: customer.role as "customer" | "admin",
+      role: "customer",
       email: customer.email,
       name: customer.name,
     });
 
-    return NextResponse.json({ ok: true, role: customer.role });
+    return NextResponse.json({ ok: true, role: "customer" });
   } catch (e) {
     console.error("Erro no processamento de login:", e);
     return NextResponse.json({ error: "Erro interno no servidor de autenticação." }, { status: 500 });

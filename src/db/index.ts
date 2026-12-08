@@ -25,6 +25,7 @@ if (isBuildTime) {
   // Create minimal tables for build
   mockDb.exec(`
     CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, phone TEXT, password_hash TEXT, role TEXT DEFAULT 'customer', created_at TEXT, updated_at TEXT);
+    CREATE TABLE login_attempts (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE customer_profiles (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, whatsapp TEXT, created_at TEXT);
     CREATE TABLE products (id INTEGER PRIMARY KEY, external_product_id TEXT, source_url TEXT, source TEXT, name TEXT, slug TEXT, description TEXT, category_id INTEGER, original_price REAL, currency TEXT, availability TEXT, status TEXT, sku TEXT, default_image TEXT, weight_grams INTEGER, rating REAL, review_count INTEGER DEFAULT 0, last_price_check_at TEXT, created_at TEXT, updated_at TEXT);
     CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, slug TEXT, description TEXT, icon TEXT, created_at TEXT);
@@ -64,6 +65,12 @@ if (isBuildTime) {
   // Keep the local SQLite fallback compatible with public community reads.
   // Production uses the PostgreSQL migration under drizzle/pg.
   sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      ip TEXT PRIMARY KEY,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      locked_until TEXT,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS community_posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER,
@@ -87,6 +94,7 @@ if (isBuildTime) {
       plan_code TEXT NOT NULL DEFAULT 'PRO',
       status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT',
       daily_search_limit INTEGER NOT NULL DEFAULT 25,
+      monthly_search_limit INTEGER NOT NULL DEFAULT 0,
       reference TEXT,
       proof_url TEXT,
       notes TEXT,
@@ -96,6 +104,22 @@ if (isBuildTime) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS xianyu_payment_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      plan_code TEXT NOT NULL,
+      amount_kz INTEGER NOT NULL,
+      reference TEXT NOT NULL UNIQUE,
+      payment_reference TEXT,
+      proof_url TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT',
+      reviewed_by INTEGER,
+      reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS xianyu_payment_requests_user_pending_idx ON xianyu_payment_requests(user_id) WHERE status = 'PENDING_PAYMENT';
     CREATE TABLE IF NOT EXISTS xianyu_search_cache (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       query_key TEXT NOT NULL UNIQUE,
@@ -139,6 +163,14 @@ if (isBuildTime) {
       UNIQUE(actor_key, usage_date)
     );
   `);
+  const subscriptionColumns = sqlite.prepare("PRAGMA table_info(xianyu_subscriptions)").all() as { name: string }[];
+  if (subscriptionColumns.length > 0 && !subscriptionColumns.some((column) => column.name === "monthly_search_limit")) {
+    sqlite.exec("ALTER TABLE xianyu_subscriptions ADD COLUMN monthly_search_limit INTEGER NOT NULL DEFAULT 0");
+  }
+  const paymentRequestColumns = sqlite.prepare("PRAGMA table_info(xianyu_payment_requests)").all() as { name: string }[];
+  if (paymentRequestColumns.length > 0 && !paymentRequestColumns.some((column) => column.name === "payment_reference")) {
+    sqlite.exec("ALTER TABLE xianyu_payment_requests ADD COLUMN payment_reference TEXT");
+  }
   db = drizzle(sqlite, { schema }) as unknown as AppDatabase;
   console.log("[DB] Using SQLite for development at:", dbPath);
 } else if (databaseUrl) {

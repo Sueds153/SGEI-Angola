@@ -73,6 +73,14 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+/** Bloqueio de tentativas de autenticação partilhado por todas as instâncias. */
+export const loginAttempts = pgTable("login_attempts", {
+  ip: varchar("ip", { length: 64 }).primaryKey(),
+  attempts: integer("attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const usersRelations = relations(users, ({ one, many }) => ({
   customerProfile: one(customerProfiles, {
     fields: [users.id],
@@ -446,6 +454,7 @@ export { scraperRuns } from "./schema-scraper";
 // Xianyu (Goofish) search cache, subscriptions, items and daily quotas.
 export {
   xianyuSubscriptions,
+  xianyuPaymentRequests,
   xianyuSearchCache,
   xianyuItems,
   xianyuSearchUsage,

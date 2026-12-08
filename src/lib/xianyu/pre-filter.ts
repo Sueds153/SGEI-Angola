@@ -1,5 +1,7 @@
 import type { XianyuRawItem } from "./types";
 
+export const XIANYU_MAX_SEARCH_RESULTS = 10;
+
 const ACCESSORY_INTENT_RE =
   /\b(capa|capinha|pel[ií]cula|carregador|cabo|bateria|caixa|ecr[aã]|tela|pe[cç]a|pe[cç]as|placa|funda|bracelete|correia|case|charger|screen|part|parts|shell)\b/i;
 
@@ -22,6 +24,11 @@ export function userWantsAccessoryOrParts(ptQuery: string): boolean {
 export function isTrustedXianyuSeller(item: Pick<XianyuRawItem, "sellerCredit" | "sellerSales">): boolean {
   return Boolean(item.sellerCredit && /极好|优秀|良好|good|excellent|great|boa reputação|reputação excelente/i.test(item.sellerCredit)) &&
     (item.sellerSales ?? 0) >= 5;
+}
+
+/** Devolve apenas anúncios de vendedores com reputação e histórico comprovados. */
+export function filterTrustedXianyuItems(items: XianyuRawItem[]): XianyuRawItem[] {
+  return items.filter(isTrustedXianyuSeller);
 }
 
 /**

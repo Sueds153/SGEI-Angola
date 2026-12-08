@@ -6,7 +6,7 @@ export interface XianyuPlanDefinition {
   code: XianyuPlanCode;
   name: string;
   priceKz: number;
-  dailySearchLimit: number;
+  monthlySearchLimit: number;
   description: string;
 }
 
@@ -15,22 +15,22 @@ export const XIANYU_PLANS: Record<Exclude<XianyuPlanCode, "FREE">, XianyuPlanDef
     code: "BASIC",
     name: "Plano Básico Xianyu",
     priceKz: 5000,
-    dailySearchLimit: 15,
-    description: "Até 15 novas pesquisas por dia na Xianyu com filtro anti-golpe.",
+    monthlySearchLimit: 40,
+    description: "40 pesquisas novas por mês na Xianyu, com filtro de confiança.",
   },
   PRO: {
     code: "PRO",
     name: "Plano Pro Xianyu",
     priceKz: 12000,
-    dailySearchLimit: 50,
-    description: "Até 50 novas pesquisas por dia, ideal para importação frequente.",
+    monthlySearchLimit: 120,
+    description: "120 pesquisas novas por mês, ideal para utilização frequente.",
   },
   RESELLER: {
     code: "RESELLER",
     name: "Plano Revendedor",
     priceKz: 25000,
-    dailySearchLimit: 150,
-    description: "Até 150 novas pesquisas por dia para lojistas e revendedores.",
+    monthlySearchLimit: 300,
+    description: "300 pesquisas novas por mês para lojistas e revendedores.",
   },
 };
 
@@ -75,6 +75,11 @@ export interface XianyuAccessStatus {
   dailyLimit: number;
   usedToday: number;
   remainingToday: number;
+  periodType: "DAILY" | "MONTHLY";
+  periodLimit: number;
+  usedInPeriod: number;
+  remainingInPeriod: number;
+  periodEndsAt: string | null;
   requiresLogin: boolean;
   expiresAt: string | null;
 }

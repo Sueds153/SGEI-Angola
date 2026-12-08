@@ -36,7 +36,9 @@ export function AccountForms() {
         setError(data.error || "Erro. Tenta novamente.");
         return;
       }
-      router.push("/pedidos");
+      const params = new URLSearchParams(window.location.search);
+      const hasSelectedXianyuPlan = ["BASIC", "PRO", "RESELLER"].includes(params.get("plano") || "");
+      router.push(hasSelectedXianyuPlan ? `${window.location.pathname}${window.location.search}#xianyu-planos` : "/pedidos");
       router.refresh();
     } catch {
       setError("Erro de ligação.");
@@ -88,10 +90,12 @@ export function AccountForms() {
         <Input
           label="Palavra-passe"
           type="password"
+          minLength={mode === "register" ? 8 : undefined}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
+        {mode === "register" && <p className="-mt-2 text-xs text-ink-500">Usa pelo menos 8 caracteres.</p>}
         {error && <Alert variant="danger">{error}</Alert>}
         <Button type="submit" size="lg" fullWidth loading={loading}>
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -100,7 +104,7 @@ export function AccountForms() {
       </form>
 
       <p className="mt-4 text-xs text-ink-500 text-center">
-        Não precisas de criar conta para fazer um pedido. Esta área serve apenas para veres o histórico dos teus pedidos.
+        Usa a conta de cliente para consultar pedidos e gerir a pesquisa Xianyu. O acesso de administrador é feito noutra página.
       </p>
     </div>
   );

@@ -46,7 +46,9 @@ export async function GET(req: NextRequest) {
           error:
             result.access.reason === "SUBSCRIPTION_REQUIRED"
               ? "É necessária uma assinatura ativa para pesquisar na Xianyu."
-              : "Atingiste o limite diário de pesquisas na Xianyu.",
+            : result.access.periodType === "MONTHLY"
+              ? "Usaste as pesquisas incluídas neste período. Volta quando os créditos renovarem ou escolhe outro plano."
+              : "Usaste as duas pesquisas gratuitas de hoje. Volta amanhã ou inicia sessão para gerir um plano.",
         },
         { status: 403 }
       );

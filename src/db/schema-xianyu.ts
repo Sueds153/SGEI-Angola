@@ -10,6 +10,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { users } from "./schema";
+import { sql } from "drizzle-orm";
 
 /**
  * Assinaturas para pesquisa em tempo real na Xianyu (Goofish).
@@ -26,6 +27,7 @@ export const xianyuSubscriptions = pgTable(
     planCode: varchar("plan_code", { length: 40 }).notNull().default("PRO"),
     status: varchar("status", { length: 30 }).notNull().default("PENDING_PAYMENT"),
     dailySearchLimit: integer("daily_search_limit").notNull().default(25),
+    monthlySearchLimit: integer("monthly_search_limit").notNull().default(0),
     reference: varchar("reference", { length: 120 }),
     proofUrl: text("proof_url"),
     notes: text("notes"),
@@ -36,6 +38,27 @@ export const xianyuSubscriptions = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [index("xianyu_subscriptions_status_idx").on(table.status)]
+);
+
+/** Pedidos de pagamento ficam separados da assinatura activa. */
+export const xianyuPaymentRequests = pgTable(
+  "xianyu_payment_requests",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    planCode: varchar("plan_code", { length: 40 }).notNull(),
+    amountKz: integer("amount_kz").notNull(),
+    reference: varchar("reference", { length: 120 }).notNull().unique(),
+    paymentReference: varchar("payment_reference", { length: 120 }),
+    proofUrl: text("proof_url"),
+    notes: text("notes"),
+    status: varchar("status", { length: 30 }).notNull().default("PENDING_PAYMENT"),
+    reviewedBy: integer("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [index("xianyu_payment_requests_status_idx").on(table.status), index("xianyu_payment_requests_user_idx").on(table.userId), uniqueIndex("xianyu_payment_requests_user_pending_idx").on(table.userId).where(sql`${table.status} = 'PENDING_PAYMENT'`)]
 );
 
 /**
@@ -95,7 +118,7 @@ export const xianyuSearchUsage = pgTable(
   {
     id: serial("id").primaryKey(),
     actorKey: varchar("actor_key", { length: 120 }).notNull(),
-    usageDate: varchar("usage_date", { length: 10 }).notNull(),
+    usageDate: varchar("usage_date", { length: 64 }).notNull(),
     searchCount: integer("search_count").notNull().default(0),
     lastQuery: varchar("last_query", { length: 255 }),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),

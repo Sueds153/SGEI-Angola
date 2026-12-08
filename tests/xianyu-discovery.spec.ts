@@ -4,6 +4,7 @@ import { curateXianyuItems, translateAndOptimizeXianyuQuery } from "../src/lib/x
 import { fetchXianyuSearchResults } from "../src/lib/xianyu/client";
 import {
   detectHeuristicRisk,
+  filterTrustedXianyuItems,
   normalizeXianyuQueryKey,
   preFilterXianyuItems,
 } from "../src/lib/xianyu/pre-filter";
@@ -12,6 +13,16 @@ import type { XianyuRawItem } from "../src/lib/xianyu/types";
 test("normaliza chaves de pesquisa Xianyu sem duplicar cache", () => {
   expect(normalizeXianyuQueryKey("  iPhone   12  ")).toBe("iphone 12");
   expect(normalizeXianyuQueryKey("iPhone 13 Usado")).toBe("iphone 13 usado");
+});
+
+test("mostra apenas vendedores Xianyu com reputação forte e pelo menos cinco vendas", () => {
+  const items: XianyuRawItem[] = [
+    { externalId: "trusted", sourceUrl: "https://www.goofish.com/item?id=100000011", titleZh: "iPhone 13", priceCny: 1200, images: [], sellerCredit: "信用极好", sellerSales: 5 },
+    { externalId: "few-sales", sourceUrl: "https://www.goofish.com/item?id=100000012", titleZh: "iPhone 13", priceCny: 1200, images: [], sellerCredit: "信用极好", sellerSales: 4 },
+    { externalId: "unknown", sourceUrl: "https://www.goofish.com/item?id=100000013", titleZh: "iPhone 13", priceCny: 1200, images: [], sellerSales: 50 },
+  ];
+
+  expect(filterTrustedXianyuItems(items).map((item) => item.externalId)).toEqual(["trusted"]);
 });
 
 test("pré-filtro Xianyu remove caixas vazias, bloqueados e preços isco para 'iPhone 12'", () => {
@@ -142,6 +153,73 @@ test("usa a segunda IA como fallback automático quando Gemini falha", async () 
   }
 });
 
+test("fallback local não apresenta texto chinês nos campos visíveis", async () => {
+  const envKeys = [
+    "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "FALLBACK_AI_API_KEY",
+  ] as const;
+  const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  envKeys.forEach((key) => delete process.env[key]);
+
+  try {
+    const [item] = await curateXianyuItems("iPhone 13", [{
+      externalId: "translation-fallback",
+      sourceUrl: "https://www.goofish.com/item?id=100000014",
+      titleZh: "iPhone 13 128G 国行 无锁 电池效率91%",
+      descriptionZh: "支持验机，功能全正常。",
+      priceCny: 1400,
+      images: [],
+      sellerName: "深圳卖家",
+      sellerCredit: "信用极好",
+      sellerSales: 20,
+      location: "深圳",
+    }]);
+
+    for (const value of [item.titlePt, item.descriptionPt, item.conditionSummary, item.sellerName || "", item.sellerCredit || "", item.location || "", item.batteryHealth || ""]) {
+      expect(value).not.toMatch(/[\u3400-\u9fff]/);
+    }
+  } finally {
+    for (const key of envKeys) {
+      const value = previous[key];
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("prefere DeepSeek como fallback mesmo com um fallback genérico configurado", async () => {
+  const prevFetch = globalThis.fetch;
+  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevDeepseek = process.env.DEEPSEEK_API_KEY;
+  const prevGeneric = process.env.FALLBACK_AI_API_KEY;
+  const prevGenericUrl = process.env.FALLBACK_AI_BASE_URL;
+  const calls: string[] = [];
+  process.env.GEMINI_API_KEY = "test-gemini-key";
+  process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+  process.env.FALLBACK_AI_API_KEY = "test-generic-key";
+  process.env.FALLBACK_AI_BASE_URL = "https://generic-fallback.example/v1";
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes("generativelanguage.googleapis.com")) return new Response("{}", { status: 429 });
+    if (url.includes("api.deepseek.com/chat/completions")) {
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ zhQuery: "iPhone 13 国行" }) } }] }), { status: 200 });
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    expect(await translateAndOptimizeXianyuQuery("iPhone 13 usado")).toBe("iPhone 13 国行");
+    expect(calls.some((url) => url.includes("api.deepseek.com/chat/completions"))).toBe(true);
+    expect(calls.some((url) => url.includes("generic-fallback.example"))).toBe(false);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevGemini === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prevGemini;
+    if (prevDeepseek === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = prevDeepseek;
+    if (prevGeneric === undefined) delete process.env.FALLBACK_AI_API_KEY; else process.env.FALLBACK_AI_API_KEY = prevGeneric;
+    if (prevGenericUrl === undefined) delete process.env.FALLBACK_AI_BASE_URL; else process.env.FALLBACK_AI_BASE_URL = prevGenericUrl;
+  }
+});
+
 test("chama Onebound goodfish e curadoria mantém fallback limpo", async () => {
   const prevFetch = globalThis.fetch;
   const prevKey = process.env.ONEBOUND_API_KEY;
@@ -211,13 +289,17 @@ test("chama Apify Goofish e normaliza seller, fotos e localização", async () =
   const prevFetch = globalThis.fetch;
   const prevToken = process.env.APIFY_API_TOKEN;
   const prevActor = process.env.XIANYU_APIFY_ACTOR_ID;
+  const prevMaxItems = process.env.XIANYU_APIFY_MAX_ITEMS;
   let calledUrl = "";
+  let sentMaxItems = 0;
 
   process.env.APIFY_API_TOKEN = "apify_test_token";
   process.env.XIANYU_APIFY_ACTOR_ID = "pizani/xianyu-goofish-search-scraper";
+  process.env.XIANYU_APIFY_MAX_ITEMS = "40";
 
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calledUrl = String(input);
+    sentMaxItems = JSON.parse(String(init?.body)).maxItems;
     return new Response(
       JSON.stringify([
         {
@@ -239,6 +321,8 @@ test("chama Apify Goofish e normaliza seller, fotos e localização", async () =
     expect(calledUrl).toContain(
       "api.apify.com/v2/acts/pizani~xianyu-goofish-search-scraper/run-sync-get-dataset-items"
     );
+    expect(calledUrl).toContain("maxItems=10");
+    expect(sentMaxItems).toBe(10);
     expect(res.providerUsed).toBe("apify");
     expect(res.isDemoData).toBe(false);
     expect(res.items[0].externalId).toBe("1021492407753");
@@ -250,5 +334,7 @@ test("chama Apify Goofish e normaliza seller, fotos e localização", async () =
     else process.env.APIFY_API_TOKEN = prevToken;
     if (prevActor === undefined) delete process.env.XIANYU_APIFY_ACTOR_ID;
     else process.env.XIANYU_APIFY_ACTOR_ID = prevActor;
+    if (prevMaxItems === undefined) delete process.env.XIANYU_APIFY_MAX_ITEMS;
+    else process.env.XIANYU_APIFY_MAX_ITEMS = prevMaxItems;
   }
 });

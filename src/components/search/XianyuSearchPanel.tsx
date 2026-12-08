@@ -23,9 +23,9 @@ interface XianyuSearchPanelProps {
 }
 
 const RISK_FILTERS: Array<{ id: "ALL" | XianyuRiskLevel; label: string }> = [
-  { id: "SAFE", label: "Vendedores confiáveis" },
-  { id: "ALL", label: "Todos" },
-  { id: "CAUTION", label: "Confirmar estado" },
+  { id: "ALL", label: "Todos os vendedores confiáveis" },
+  { id: "SAFE", label: "Sem alertas" },
+  { id: "CAUTION", label: "Com alertas de estado" },
 ];
 
 export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPanelProps) {
@@ -33,7 +33,7 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
   const [data, setData] = useState<XianyuSearchResponse | null>(initialData);
   const [loading, setLoading] = useState<boolean>(Boolean(query.trim()) && !initialData);
   const [error, setError] = useState<string | null>(null);
-  const [riskFilter, setRiskFilter] = useState<"ALL" | XianyuRiskLevel>("SAFE");
+  const [riskFilter, setRiskFilter] = useState<"ALL" | XianyuRiskLevel>("ALL");
   const [sortBy, setSortBy] = useState<"relevance" | "price-asc" | "price-desc">("relevance");
 
   useEffect(() => {
@@ -153,19 +153,21 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
         <h3 className="mt-3 text-lg font-bold text-amber-950">
           {data.access.reason === "SUBSCRIPTION_REQUIRED"
             ? "Pesquisa Xianyu exclusiva para assinantes ativos"
-            : "Atingiste o teu limite diário de pesquisas na Xianyu"}
+            : data.access.periodType === "MONTHLY"
+              ? "Usaste as pesquisas incluídas neste período"
+              : "Usaste as duas pesquisas gratuitas de hoje"}
         </h3>
         <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-amber-900">
           {data.access.requiresLogin
-            ? "Inicia sessão na tua conta ou ativa um plano Xianyu para continuar a pesquisar diretamente na China."
-            : "Ativa ou renova um plano na tua conta (pagamento via Multicaixa Express / IBAN) para desbloquear mais pesquisas diárias."}
+            ? "Podes voltar amanhã para as tuas pesquisas gratuitas ou criar uma conta de cliente para pedir um plano mensal."
+            : "A cache continua gratuita. Para mais pesquisas novas, escolhe um plano mensal na tua conta de cliente."}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-3">
           <Link
-            href="/conta"
+            href="/conta?plano=PRO#dados-conta"
             className="inline-flex min-h-11 items-center justify-center rounded-xl bg-ink-950 px-5 text-sm font-bold text-white transition hover:bg-ink-800"
           >
-            Ver planos na Minha Conta
+            Ver planos e entrar como cliente
           </Link>
           <Link
             href="/importar"
@@ -187,7 +189,7 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-900">
             <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 border border-emerald-200">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-              Busca traduzida: {data.zhQuery}
+              Pesquisa traduzida e analisada
             </span>
             <span className="inline-flex items-center rounded-full bg-white px-2.5 py-1 border border-emerald-200">
               {data.cached ? "Cache rápida" : "Análise IA concluída"}
@@ -195,22 +197,25 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
             <span className="inline-flex items-center rounded-full bg-white px-2.5 py-1 border border-emerald-200">
               Restam {data.access.remainingToday} de {data.access.dailyLimit} buscas hoje
             </span>
+            <span className="inline-flex items-center rounded-full bg-white px-2.5 py-1 border border-emerald-200">
+              Até 10 anúncios confiáveis
+            </span>
           </div>
           {data.filteredOutCount > 0 && (
             <p className="text-xs text-emerald-900/80">
-              O filtro removeu {data.filteredOutCount}{" "}
-              {data.filteredOutCount === 1 ? "anúncio suspeito ou acessório" : "anúncios suspeitos ou acessórios"}.
+              Foram excluídos {data.filteredOutCount}{" "}
+              {data.filteredOutCount === 1 ? "anúncio por confiança, relevância ou limite" : "anúncios por confiança, relevância ou limite"}.
             </p>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {RISK_FILTERS.map((option) => (
             <button
               key={option.id}
               type="button"
               onClick={() => setRiskFilter(option.id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl px-3 py-2 text-sm font-semibold transition sm:w-auto sm:rounded-full sm:py-1.5 sm:text-xs ${
                 riskFilter === option.id
                   ? "bg-ink-950 text-white"
                   : "bg-white text-ink-700 border border-ink-200 hover:bg-ink-50"
@@ -223,7 +228,7 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
             aria-label="Ordenar resultados Xianyu"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as "relevance" | "price-asc" | "price-desc")}
-            className="rounded-full border border-ink-200 bg-white px-3 py-1.5 text-xs font-semibold text-ink-800"
+            className="min-h-11 w-full rounded-xl border border-ink-200 bg-white px-3 py-2 text-sm font-semibold text-ink-800 sm:w-auto sm:rounded-full sm:py-1.5 sm:text-xs"
           >
             <option value="relevance">Mais relevantes</option>
             <option value="price-asc">Menor preço</option>
@@ -244,7 +249,7 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
             Nenhum anúncio elegível corresponde aos filtros selecionados.
           </p>
           <p className="mt-1 text-sm text-ink-600">
-            Experimenta selecionar &ldquo;Todos&rdquo; ou pesquisar por outro modelo.
+            Experimenta manter &ldquo;Todos os vendedores confiáveis&rdquo; seleccionado ou pesquisar outro modelo.
           </p>
         </div>
       ) : (

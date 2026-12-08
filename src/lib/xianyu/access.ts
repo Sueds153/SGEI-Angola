@@ -1,9 +1,13 @@
 import crypto from "crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { xianyuSearchUsage, xianyuSubscriptions } from "@/db/schema";
 import type { SessionPayload } from "@/lib/auth";
 import type { XianyuAccessStatus, XianyuPlanCode } from "./types";
+import { XIANYU_PLANS } from "./types";
+import { canReserveXianyuCredit, getXianyuMonthlyPeriodKey, addOneCalendarMonth, XIANYU_FREE_DAILY_SEARCH_LIMIT } from "./credit-policy";
+
+const DAILY_FREE_LIMIT = XIANYU_FREE_DAILY_SEARCH_LIMIT;
 
 function getTodayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
@@ -11,22 +15,11 @@ function getTodayIsoDate(): string {
 
 export function isXianyuEnabled(): boolean {
   const flag = process.env.XIANYU_ENABLED ?? process.env.NEXT_PUBLIC_XIANYU_ENABLED;
-  // Ativo por defeito quando não estiver explicitamente desligado ("false").
   return flag !== "false";
 }
 
 function isSubscriptionStrictlyRequired(): boolean {
   return process.env.XIANYU_REQUIRE_SUBSCRIPTION === "true";
-}
-
-function getGuestDailyLimit(): number {
-  const n = Number(process.env.XIANYU_GUEST_DAILY_LIMIT ?? 2);
-  return Number.isFinite(n) && n >= 0 ? n : 2;
-}
-
-function getFreeUserDailyLimit(): number {
-  const n = Number(process.env.XIANYU_FREE_DAILY_LIMIT ?? 5);
-  return Number.isFinite(n) && n >= 0 ? n : 5;
 }
 
 export function buildActorKey(session: SessionPayload | null, ip: string): string {
@@ -35,158 +28,144 @@ export function buildActorKey(session: SessionPayload | null, ip: string): strin
   return `ip:${hash}`;
 }
 
-export async function getXianyuAccessStatus(
-  session: SessionPayload | null,
-  ip: string
-): Promise<XianyuAccessStatus> {
-  if (!isXianyuEnabled()) {
-    return {
-      allowed: false,
-      reason: "DISABLED",
-      planCode: "FREE",
-      subscriptionStatus: "DISABLED",
-      dailyLimit: 0,
-      usedToday: 0,
-      remainingToday: 0,
-      requiresLogin: false,
-      expiresAt: null,
-    };
-  }
+function paidUsagePeriod(startsAt: Date | null | undefined): { key: string; endsAt: Date } {
+  const start = startsAt ? new Date(startsAt) : new Date();
+  return { key: getXianyuMonthlyPeriodKey(start), endsAt: addOneCalendarMonth(start) };
+}
 
-  const today = getTodayIsoDate();
+async function resolveQuota(session: SessionPayload | null, ip: string) {
   const actorKey = buildActorKey(session, ip);
-
-  // Admins nunca ficam bloqueados
   if (session?.role === "admin") {
-    return {
-      allowed: true,
-      planCode: "RESELLER",
-      subscriptionStatus: "ACTIVE",
-      dailyLimit: 999,
-      usedToday: 0,
-      remainingToday: 999,
-      requiresLogin: false,
-      expiresAt: null,
-    };
+    return { actorKey, bucket: getTodayIsoDate(), planCode: "RESELLER" as XianyuPlanCode, status: "ACTIVE", limit: 999, used: 0, periodType: "DAILY" as const, periodEndsAt: null as Date | null, startsAt: null as Date | null };
   }
-
-  const usageRows = await db
-    .select()
-    .from(xianyuSearchUsage)
-    .where(
-      and(
-        eq(xianyuSearchUsage.actorKey, actorKey),
-        eq(xianyuSearchUsage.usageDate, today)
-      )
-    )
-    .limit(1);
-
-  const usedToday = usageRows[0]?.searchCount ?? 0;
 
   let planCode: XianyuPlanCode = "FREE";
-  let subscriptionStatus = "NONE";
-  let dailyLimit = session ? getFreeUserDailyLimit() : getGuestDailyLimit();
-  let expiresAt: string | null = null;
+  let status = "NONE";
+  let limit = DAILY_FREE_LIMIT;
+  let periodType: "DAILY" | "MONTHLY" = "DAILY";
+  let periodEndsAt: Date | null = null;
+  let startsAt: Date | null = null;
+  let bucket = getTodayIsoDate();
 
   if (session?.userId) {
-    const subRows = await db
-      .select()
-      .from(xianyuSubscriptions)
-      .where(eq(xianyuSubscriptions.userId, session.userId))
-      .limit(1);
-
-    const sub = subRows[0];
+    const rows = await db.select().from(xianyuSubscriptions).where(eq(xianyuSubscriptions.userId, session.userId)).limit(1);
+    const sub = rows[0];
     if (sub) {
-      subscriptionStatus = sub.status;
-      expiresAt = sub.expiresAt ? new Date(sub.expiresAt).toISOString() : null;
-      const isNotExpired = !sub.expiresAt || new Date(sub.expiresAt).getTime() > Date.now();
-
-      if (sub.status === "ACTIVE" && isNotExpired) {
+      status = sub.status;
+      const active = sub.status === "ACTIVE" && (!sub.expiresAt || new Date(sub.expiresAt).getTime() > Date.now());
+      if (active) {
         planCode = (sub.planCode as XianyuPlanCode) || "PRO";
-        dailyLimit = sub.dailySearchLimit || 25;
-      } else if (sub.status === "ACTIVE" && !isNotExpired) {
-        subscriptionStatus = "EXPIRED";
+        limit = sub.monthlySearchLimit || XIANYU_PLANS[planCode as keyof typeof XIANYU_PLANS]?.monthlySearchLimit || 0;
+        periodType = "MONTHLY";
+        startsAt = sub.startsAt || sub.createdAt;
+        const period = paidUsagePeriod(startsAt);
+        bucket = period.key;
+        periodEndsAt = sub.expiresAt ? new Date(sub.expiresAt) : period.endsAt;
+      } else if (sub.status === "ACTIVE") {
+        status = "EXPIRED";
       }
     }
   }
 
-  if (isSubscriptionStrictlyRequired() && subscriptionStatus !== "ACTIVE") {
-    return {
-      allowed: false,
-      reason: "SUBSCRIPTION_REQUIRED",
-      planCode,
-      subscriptionStatus,
-      dailyLimit: 0,
-      usedToday,
-      remainingToday: 0,
-      requiresLogin: !session?.userId,
-      expiresAt,
-    };
-  }
+  const rows = await db.select({ searchCount: xianyuSearchUsage.searchCount })
+    .from(xianyuSearchUsage)
+    .where(and(eq(xianyuSearchUsage.actorKey, actorKey), eq(xianyuSearchUsage.usageDate, bucket)))
+    .limit(1);
+  return { actorKey, bucket, planCode, status, limit, used: rows[0]?.searchCount ?? 0, periodType, periodEndsAt, startsAt };
+}
 
-  const remainingToday = Math.max(0, dailyLimit - usedToday);
-  if (remainingToday <= 0) {
-    return {
-      allowed: false,
-      reason: "DAILY_LIMIT_REACHED",
-      planCode,
-      subscriptionStatus,
-      dailyLimit,
-      usedToday,
-      remainingToday: 0,
-      requiresLogin: !session?.userId,
-      expiresAt,
-    };
-  }
-
+function toAccessStatus(quota: Awaited<ReturnType<typeof resolveQuota>>, session: SessionPayload | null): XianyuAccessStatus {
+  const subscriptionRequired = isSubscriptionStrictlyRequired() && quota.status !== "ACTIVE";
+  const remaining = Math.max(0, quota.limit - quota.used);
+  const allowed = !subscriptionRequired && remaining > 0;
   return {
-    allowed: true,
-    planCode,
-    subscriptionStatus,
-    dailyLimit,
-    usedToday,
-    remainingToday,
-    requiresLogin: false,
-    expiresAt,
+    allowed,
+    reason: subscriptionRequired ? "SUBSCRIPTION_REQUIRED" : allowed ? undefined : "DAILY_LIMIT_REACHED",
+    planCode: quota.planCode,
+    subscriptionStatus: quota.status,
+    dailyLimit: quota.limit,
+    usedToday: quota.used,
+    remainingToday: remaining,
+    periodType: quota.periodType,
+    periodLimit: quota.limit,
+    usedInPeriod: quota.used,
+    remainingInPeriod: remaining,
+    periodEndsAt: quota.periodEndsAt?.toISOString() || null,
+    requiresLogin: !session?.userId,
+    expiresAt: quota.periodEndsAt?.toISOString() || null,
   };
 }
 
-export async function incrementXianyuUsage(
-  session: SessionPayload | null,
-  ip: string,
-  query: string
-): Promise<void> {
-  if (session?.role === "admin") return;
-
-  const today = getTodayIsoDate();
-  const actorKey = buildActorKey(session, ip);
-  const existing = await db
-    .select()
-    .from(xianyuSearchUsage)
-    .where(
-      and(
-        eq(xianyuSearchUsage.actorKey, actorKey),
-        eq(xianyuSearchUsage.usageDate, today)
-      )
-    )
-    .limit(1);
-
-  if (existing.length > 0) {
-    await db
-      .update(xianyuSearchUsage)
-      .set({
-        searchCount: existing[0].searchCount + 1,
-        lastQuery: query.slice(0, 255),
-        updatedAt: new Date(),
-      })
-      .where(eq(xianyuSearchUsage.id, existing[0].id));
-  } else {
-    await db.insert(xianyuSearchUsage).values({
-      actorKey,
-      usageDate: today,
-      searchCount: 1,
-      lastQuery: query.slice(0, 255),
-      updatedAt: new Date(),
-    });
+export async function getXianyuAccessStatus(session: SessionPayload | null, ip: string): Promise<XianyuAccessStatus> {
+  if (!isXianyuEnabled()) {
+    return {
+      allowed: false, reason: "DISABLED", planCode: "FREE", subscriptionStatus: "DISABLED",
+      dailyLimit: 0, usedToday: 0, remainingToday: 0, periodType: "DAILY", periodLimit: 0,
+      usedInPeriod: 0, remainingInPeriod: 0, periodEndsAt: null, requiresLogin: false, expiresAt: null,
+    };
   }
+  return toAccessStatus(await resolveQuota(session, ip), session);
+}
+
+/** Reserva um crédito com UPSERT condicional; concorrência nunca ultrapassa o limite. */
+export async function reserveXianyuSearch(session: SessionPayload | null, ip: string, query: string): Promise<boolean> {
+  if (session?.role === "admin") return true;
+  const quota = await resolveQuota(session, ip);
+  if (isSubscriptionStrictlyRequired() && quota.status !== "ACTIVE") return false;
+  if (!canReserveXianyuCredit(quota.used, quota.limit)) return false;
+
+  const now = new Date();
+  const rows = await db.insert(xianyuSearchUsage).values({
+    actorKey: quota.actorKey,
+    usageDate: quota.bucket,
+    searchCount: 1,
+    lastQuery: query.slice(0, 255),
+    updatedAt: now,
+  }).onConflictDoUpdate({
+    target: [xianyuSearchUsage.actorKey, xianyuSearchUsage.usageDate],
+    set: {
+      searchCount: sql`${xianyuSearchUsage.searchCount} + 1`,
+      lastQuery: query.slice(0, 255),
+      updatedAt: now,
+    },
+    setWhere: lt(xianyuSearchUsage.searchCount, quota.limit),
+  }).returning({ id: xianyuSearchUsage.id });
+  return rows.length > 0;
+}
+
+/** Devolve a reserva se nenhum fornecedor real respondeu. */
+export async function releaseXianyuSearch(session: SessionPayload | null, ip: string): Promise<void> {
+  if (session?.role === "admin") return;
+  const quota = await resolveQuota(session, ip);
+  await db.update(xianyuSearchUsage).set({
+    searchCount: sql`CASE WHEN ${xianyuSearchUsage.searchCount} > 0 THEN ${xianyuSearchUsage.searchCount} - 1 ELSE 0 END`,
+    updatedAt: new Date(),
+  }).where(and(eq(xianyuSearchUsage.actorKey, quota.actorKey), eq(xianyuSearchUsage.usageDate, quota.bucket)));
+}
+
+/** Transfere para a conta nova as pesquisas de visitante já feitas hoje no mesmo IP. */
+export async function seedXianyuUsageFromIp(userId: number, ip: string): Promise<void> {
+  const guestActorKey = buildActorKey(null, ip);
+  const today = getTodayIsoDate();
+  const guest = await db.select({ searchCount: xianyuSearchUsage.searchCount })
+    .from(xianyuSearchUsage)
+    .where(and(eq(xianyuSearchUsage.actorKey, guestActorKey), eq(xianyuSearchUsage.usageDate, today)))
+    .limit(1);
+  const used = guest[0]?.searchCount ?? 0;
+  if (!used) return;
+
+  await db.insert(xianyuSearchUsage).values({
+    actorKey: `user:${userId}`, usageDate: today, searchCount: used, lastQuery: null, updatedAt: new Date(),
+  }).onConflictDoUpdate({
+    target: [xianyuSearchUsage.actorKey, xianyuSearchUsage.usageDate],
+    set: {
+      searchCount: sql`CASE WHEN ${xianyuSearchUsage.searchCount} < ${used} THEN ${used} ELSE ${xianyuSearchUsage.searchCount} END`,
+      updatedAt: new Date(),
+    },
+  });
+}
+
+/** Mantida para compatibilidade com chamadas antigas enquanto se migram testes e scripts. */
+export async function incrementXianyuUsage(session: SessionPayload | null, ip: string, query: string): Promise<void> {
+  await reserveXianyuSearch(session, ip, query);
 }
