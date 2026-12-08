@@ -415,7 +415,9 @@ function SimulationResultCard({
 
   // Lógica da Taxa de Proteção do Comprador Vinted:
   // Fórmula oficial Vinted: 0,70 € + 5% do preço do artigo anunciado
-  const buyerProtectionEur = isVinted ? Number((0.70 + activePrice * 0.05).toFixed(2)) : 0;
+  const buyerProtectionEur = isVinted
+    ? result.buyerProtectionFee ?? Number((0.70 + activePrice * 0.05).toFixed(2))
+    : 0;
   const effectivePurchasePrice = isVinted ? Number((activePrice + buyerProtectionEur).toFixed(2)) : activePrice;
 
   const currencyCode = currency as SupportedCurrency;

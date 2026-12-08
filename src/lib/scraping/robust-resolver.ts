@@ -75,6 +75,21 @@ const failedResolutionCache = new Map<string, { timestamp: number; error: string
 const FAILED_CACHE_TTL = 1000 * 60 * 15; // 15 min
 const MAX_RETRIES_PER_URL = 3;
 
+function getVintedProtectionFee(
+  basePrice: number,
+  product: unknown
+): number {
+  const details = product as { vintedProtectionFee?: unknown; vintedTotalPrice?: unknown } | null;
+  const totalPrice = Number(details?.vintedTotalPrice);
+  if (Number.isFinite(totalPrice) && totalPrice > basePrice) {
+    return Number((totalPrice - basePrice).toFixed(2));
+  }
+
+  const scrapedFee = Number(details?.vintedProtectionFee);
+  if (Number.isFinite(scrapedFee) && scrapedFee >= 0.7) return Number(scrapedFee.toFixed(2));
+  return Number((0.7 + basePrice * 0.05).toFixed(2));
+}
+
 const USER_AGENTS = [
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
   "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36",
@@ -287,7 +302,19 @@ async function tryInternalCatalog(url: string): Promise<RobustResolveResult | nu
       const validCurrency = (prod.currency === "EUR" || prod.currency === "CNY" || prod.currency === "USD") ? prod.currency : "USD";
       // Não aceitar a taxa fixa de proteção Vinted (0,70 €) como preço do artigo.
       if (requested.platform === "vinted" && validCurrency === "EUR" && price < 1) return null;
-      const breakdown = calculatePrice({ productPriceUsd: price, quantity: 1, weightGrams: prod.weightGrams }, config);
+      const hasBuyerProtection = requested.platform === "vinted" && validCurrency === "EUR";
+      const buyerProtectionFee = hasBuyerProtection
+        ? getVintedProtectionFee(price, prod)
+        : 0;
+      const purchasePrice = price + buyerProtectionFee;
+      const breakdown = calculatePrice({
+        productPriceUsd: purchasePrice,
+        productCurrency: validCurrency,
+        quantity: 1,
+        weightGrams: prod.weightGrams,
+      }, config);
+      const exchangeRate = validCurrency === "EUR" ? config.exchangeRateEurToAoa
+        : validCurrency === "CNY" ? config.exchangeRateCnyToAoa : config.exchangeRateUsdToAoa;
 
       return {
         success: true,
@@ -303,11 +330,18 @@ async function tryInternalCatalog(url: string): Promise<RobustResolveResult | nu
         defaultImage: prod.defaultImage || prod.images?.[0] || null,
         sourceUrl: url,
         estimatedTotalAOA: Math.round(breakdown.totalCents / 100),
-        exchangeRate: config.exchangeRateUsdToAoa,
+        exchangeRate: Math.round(exchangeRate),
         serviceFee: Math.round(breakdown.serviceFeeCents / 100),
         logisticsFee: Math.round(breakdown.logisticsFeeCents / 100),
         deliveryFee: Math.round(breakdown.deliveryFeeCents / 100),
         estimatedDays: 18,
+        ...(hasBuyerProtection && {
+          hasBuyerProtection,
+          buyerProtectionFee,
+          buyerProtectionFeeAOA: Math.round(buyerProtectionFee * exchangeRate),
+          priceWithProtection: Number(purchasePrice.toFixed(2)),
+          priceWithProtectionAOA: Math.round(purchasePrice * exchangeRate),
+        }),
         ...(prod.source === "VINTED" && {
           vintedBasePrice: prod.vintedBasePrice,
           vintedProtectionFee: prod.vintedProtectionFee,
@@ -375,8 +409,12 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
         const validCurrency = (currency === "EUR" || currency === "CNY" || currency === "USD") ? currency : "USD";
         const rate = validCurrency === "EUR" ? config.exchangeRateEurToAoa :
                      validCurrency === "CNY" ? config.exchangeRateCnyToAoa : config.exchangeRateUsdToAoa;
+        const hasBuyerProtection = platform === "VINTED";
+        const basePrice = parsed.price.min;
+        const buyerProtectionFee = hasBuyerProtection ? getVintedProtectionFee(basePrice, parsed) : 0;
+        const purchasePrice = basePrice + buyerProtectionFee;
         const breakdown = calculatePrice({
-          productPriceUsd: parsed.price.min,
+          productPriceUsd: purchasePrice,
           productCurrency: validCurrency,
           quantity: 1,
           weightGrams: 300,
@@ -399,6 +437,13 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
           logisticsFee: Math.round(breakdown.logisticsFeeCents / 100),
           deliveryFee: Math.round(breakdown.deliveryFeeCents / 100),
           estimatedDays: 18,
+          ...(hasBuyerProtection && {
+            hasBuyerProtection,
+            buyerProtectionFee,
+            buyerProtectionFeeAOA: Math.round(buyerProtectionFee * rate),
+            priceWithProtection: Number(purchasePrice.toFixed(2)),
+            priceWithProtectionAOA: Math.round(purchasePrice * rate),
+          }),
           attempts,
           fallbackUsed: "free_scraper",
         };
@@ -449,8 +494,12 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
         const validCurrency = (currency === "EUR" || currency === "CNY" || currency === "USD") ? currency : "USD";
         const rate = validCurrency === "EUR" ? config.exchangeRateEurToAoa :
                      validCurrency === "CNY" ? config.exchangeRateCnyToAoa : config.exchangeRateUsdToAoa;
+        const hasBuyerProtection = platform === "VINTED";
+        const basePrice = parsed.price.min;
+        const buyerProtectionFee = hasBuyerProtection ? getVintedProtectionFee(basePrice, parsed) : 0;
+        const purchasePrice = basePrice + buyerProtectionFee;
         const breakdown = calculatePrice({
-          productPriceUsd: parsed.price.min,
+          productPriceUsd: purchasePrice,
           productCurrency: validCurrency,
           quantity: 1,
           weightGrams: 300,
@@ -473,6 +522,13 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
           logisticsFee: Math.round(breakdown.logisticsFeeCents / 100),
           deliveryFee: Math.round(breakdown.deliveryFeeCents / 100),
           estimatedDays: 18,
+          ...(hasBuyerProtection && {
+            hasBuyerProtection,
+            buyerProtectionFee,
+            buyerProtectionFeeAOA: Math.round(buyerProtectionFee * rate),
+            priceWithProtection: Number(purchasePrice.toFixed(2)),
+            priceWithProtectionAOA: Math.round(purchasePrice * rate),
+          }),
           attempts,
           fallbackUsed: "premium_scraper",
         };
