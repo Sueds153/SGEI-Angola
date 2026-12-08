@@ -429,14 +429,21 @@ export function parseVintedHtml(html: string, itemId: string): VintedItem | null
     
     // Tenta __NEXT_DATA__ primeiro (para HTML real)
     const nextData = extractVintedNextData(html);
-    if (nextData) {
+    const nextDataPrice = Number.parseFloat(String(nextData?.price?.amount ?? "0"));
+    // Algumas páginas expõem a taxa fixa de proteção (0,70 €) como preço.
+    // Se os dados principais não tiverem um preço de artigo válido, continua
+    // para JSON-LD e meta tags em vez de devolver um registo incompleto.
+    if (nextData && Number.isFinite(nextDataPrice) && nextDataPrice >= 1) {
       console.log(`[Vinted Parser] Produto extraído via __NEXT_DATA__: ${nextData.title}`);
       return nextData;
+    }
+    if (nextData) {
+      console.warn("[Vinted Parser] __NEXT_DATA__ sem preço válido; a tentar JSON-LD e meta tags");
     }
 
     // Fallback 1: JSON-LD
     const jsonLd = extractFromJsonLd(html);
-    if (jsonLd.title && jsonLd.price && parseFloat(jsonLd.price.amount) > 0) {
+    if (jsonLd.title && jsonLd.price && parseFloat(jsonLd.price.amount) >= 1) {
       console.log(`[Vinted Parser] Produto extraído via JSON-LD: ${jsonLd.title}`);
       const baseNum = parseFloat(jsonLd.price.amount);
       const fee = Number((0.70 + baseNum * 0.05).toFixed(2));
@@ -459,7 +466,7 @@ export function parseVintedHtml(html: string, itemId: string): VintedItem | null
 
     // Fallback 2: Meta tags
     const meta = extractFromMetaTags(html);
-    if (meta.title) {
+    if (meta.title && meta.price && parseFloat(meta.price.amount) >= 1) {
       console.log(`[Vinted Parser] Produto extraído via meta tags: ${meta.title}`);
       return {
         id: parseInt(itemId),
