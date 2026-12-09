@@ -2,15 +2,9 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { orders, payments, trackingEvents, auditLogs } from "@/db/schema";
 import { eq } from "drizzle-orm";
-
-// Rate Limiter para Upload de Comprovativos (Anti-DoS e Anti-Abuso)
-const uploadAttempts = new Map<string, { count: number; resetAt: number }>();
-
-function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "127.0.0.1";
-}
+import { consumeRateLimit, getHashedClientIp } from "@/lib/security/rate-limit";
+import { getSession } from "@/lib/auth";
+import { isHighEntropyOrderReference } from "@/lib/utils";
 
 function normalizeOrderReference(reference: string): string {
   const cleanRef = reference.trim().toUpperCase().replace(/^#/, "");
@@ -56,6 +50,8 @@ function validateMagicBytes(buffer: Buffer): { valid: boolean; ext: string; mime
 }
 
 export async function GET(req: Request) {
+  const limit = await consumeRateLimit("proof-read", req, 30, 60 * 1000);
+  if (!limit.allowed) return NextResponse.json({ error: "Demasiadas consultas." }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
   try {
     const { searchParams } = new URL(req.url);
     const refParam = searchParams.get("ref");
@@ -65,13 +61,19 @@ export async function GET(req: Request) {
 
     const normalizedRef = normalizeOrderReference(refParam);
     const [order] = await db
-      .select({ id: orders.id, reference: orders.reference, paymentProofUrl: orders.paymentProofUrl })
+      .select({ id: orders.id, reference: orders.reference, customerId: orders.customerId, paymentProofUrl: orders.paymentProofUrl })
       .from(orders)
       .where(eq(orders.reference, normalizedRef))
       .limit(1);
 
     if (!order) {
       return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
+    }
+    if (!isHighEntropyOrderReference(order.reference)) {
+      const session = await getSession();
+      if (session?.role !== "admin" && session?.userId !== order.customerId) {
+        return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
+      }
     }
 
     const [payment] = await db
@@ -94,7 +96,7 @@ export async function GET(req: Request) {
           status: 200,
           headers: {
             "Content-Type": mime,
-            "Content-Disposition": `inline; filename="comprovativo-${order.reference}${ext}"`,
+            "Content-Disposition": `inline; filename="comprovativo-${order.reference.replace(/[^A-Z0-9-]/gi, "")}${ext}"`,
             "Cache-Control": "private, max-age=300",
             "X-Content-Type-Options": "nosniff",
           },
@@ -114,22 +116,13 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const clientIp = getClientIp(req);
-  const now = Date.now();
-
-  // Rate Limiting: Máximo 10 uploads por IP a cada 15 minutos
-  const record = uploadAttempts.get(clientIp);
-  if (record && record.resetAt > now) {
-    if (record.count >= 10) {
-      return NextResponse.json(
-        { error: "Limite de tentativas de envio atingido. Aguarda 15 minutos por segurança." },
-        { status: 429 }
-      );
-    }
-    record.count++;
-  } else {
-    uploadAttempts.set(clientIp, { count: 1, resetAt: now + 15 * 60 * 1000 });
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (contentLength > 11 * 1024 * 1024) {
+    return NextResponse.json({ error: "Pedido demasiado grande (máximo 10 MB)." }, { status: 413 });
   }
+  const limit = await consumeRateLimit("proof-upload", req, 10, 15 * 60 * 1000);
+  if (!limit.allowed) return NextResponse.json({ error: "Limite de tentativas de envio atingido." }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
+  const clientIp = getHashedClientIp(req);
 
   try {
     const formData = await req.formData();
@@ -141,6 +134,9 @@ export async function POST(req: Request) {
     if (!reference) {
       return NextResponse.json({ error: "Referência do pedido é obrigatória." }, { status: 400 });
     }
+    if (reference.length > 40 || transactionCode.length > 120 || notes.length > 1000) {
+      return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+    }
 
     const normalizedRef = normalizeOrderReference(reference);
 
@@ -148,6 +144,12 @@ export async function POST(req: Request) {
     const [order] = await db.select().from(orders).where(eq(orders.reference, normalizedRef)).limit(1);
     if (!order) {
       return NextResponse.json({ error: "Pedido não encontrado no sistema." }, { status: 404 });
+    }
+    if (!isHighEntropyOrderReference(order.reference)) {
+      const session = await getSession();
+      if (session?.role !== "admin" && session?.userId !== order.customerId) {
+        return NextResponse.json({ error: "Pedido não encontrado no sistema." }, { status: 404 });
+      }
     }
 
     let proofUrl = order.paymentProofUrl || "";

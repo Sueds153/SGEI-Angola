@@ -1,21 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { searchXianyu } from "@/lib/xianyu/service";
+import { consumeRateLimit, getTrustedClientIp } from "@/lib/security/rate-limit";
 
 export const maxDuration = 45;
 export const dynamic = "force-dynamic";
-
-function getClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "127.0.0.1";
-}
 
 export async function GET(req: NextRequest) {
   const query = (req.nextUrl.searchParams.get("q") || "").trim();
   const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
 
-  if (!query || query.length < 2) {
+  const limit = await consumeRateLimit("xianyu-search", req, 20, 60 * 60 * 1000);
+  if (!limit.allowed) return NextResponse.json({ error: "Atingiste o limite temporário de pesquisas." }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
+
+  if (!query || query.length < 2 || query.length > 120) {
     return NextResponse.json(
       { error: "Indica pelo menos 2 caracteres para pesquisar na Xianyu." },
       { status: 400 }
@@ -24,7 +22,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const session = await getSession();
-    const ip = getClientIp(req);
+    const ip = getTrustedClientIp(req);
     const result = await searchXianyu({
       query,
       session,

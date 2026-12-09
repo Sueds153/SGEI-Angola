@@ -6,14 +6,9 @@ import { xianyuPaymentRequests, xianyuSubscriptions } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { getXianyuAccessStatus } from "@/lib/xianyu/access";
 import { XIANYU_PLANS } from "@/lib/xianyu/types";
+import { consumeRateLimit, getTrustedClientIp } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
-
-function getClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "127.0.0.1";
-}
 
 const requestSchema = z.object({
   planCode: z.enum(["BASIC", "PRO", "RESELLER"]),
@@ -28,7 +23,7 @@ export async function GET(req: NextRequest) {
     if (session?.role === "admin") {
       return NextResponse.json({ error: "Esta área é exclusiva para contas de cliente." }, { status: 403 });
     }
-    const access = await getXianyuAccessStatus(session, getClientIp(req));
+    const access = await getXianyuAccessStatus(session, getTrustedClientIp(req));
 
     let subscription = null;
     let paymentRequest = null;
@@ -59,6 +54,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limit = await consumeRateLimit("xianyu-subscription", req, 5, 60 * 60 * 1000);
+  if (!limit.allowed) return NextResponse.json({ error: "Demasiados pedidos de assinatura." }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (contentLength > 8_192) return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 413 });
   const session = await getSession();
   if (!session?.userId || session.role !== "customer") {
     return NextResponse.json(

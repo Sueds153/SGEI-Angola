@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { communityPosts, users, customerProfiles } from "@/db/schema";
 import { eq, desc, and, like, or, count } from "drizzle-orm";
 import { INITIAL_COMMUNITY_POSTS, CommunityPost } from "@/lib/community-data";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,14 +12,39 @@ export async function GET(request: NextRequest) {
 
   const platform = (searchParams.get("platform") || "").toUpperCase();
   const category = searchParams.get("category") || "";
-  const status = (searchParams.get("status") || "").toUpperCase();
   const search = (searchParams.get("search") || "").trim().toLowerCase();
-  const limit = Math.max(1, Math.min(50, parseInt(searchParams.get("limit") || "20", 10)));
-  const offset = Math.max(0, parseInt(searchParams.get("offset") || "0", 10));
+  const rawLimit = searchParams.get("limit") || "20";
+  const rawOffset = searchParams.get("offset") || "0";
+  if (
+    platform.length > 32 ||
+    category.length > 64 ||
+    search.length > 120 ||
+    !/^\d{1,2}$/.test(rawLimit) ||
+    !/^\d{1,6}$/.test(rawOffset)
+  ) {
+    return NextResponse.json({ error: "Parâmetros de pesquisa inválidos." }, { status: 400 });
+  }
+  const limit = Math.max(1, Math.min(50, Number(rawLimit)));
+  const offset = Math.min(100_000, Number(rawOffset));
+
+  let rateLimit;
+  try {
+    rateLimit = await consumeRateLimit("community-posts", request, 120, 60 * 1000);
+  } catch {
+    return NextResponse.json({ error: "Serviço temporariamente indisponível." }, { status: 503 });
+  }
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Demasiados pedidos. Tente novamente mais tarde." },
+      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
+    );
+  }
 
   // 1. Tentar consultar a base de dados primeiro
   try {
-    const conditions = [];
+    // Esta rota é pública: só conteúdos aprovados podem ser consultados,
+    // independentemente de parâmetros enviados pelo cliente.
+    const conditions = [eq(communityPosts.status, "APPROVED" as const)];
 
     if (platform) {
       conditions.push(eq(communityPosts.platform, platform));
@@ -28,24 +54,14 @@ export async function GET(request: NextRequest) {
       conditions.push(eq(communityPosts.category, category));
     }
 
-    if (status) {
-      conditions.push(
-        eq(
-          communityPosts.status,
-          status as "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "HIDDEN"
-        )
-      );
-    }
-
     if (search) {
-      conditions.push(
-        or(
-          like(communityPosts.content, `%${search}%`),
-          like(communityPosts.productInfo || "", `%${search}%`),
-          like(communityPosts.location || "", `%${search}%`),
-          like(customerProfiles.name, `%${search}%`)
-        )
+      const searchCondition = or(
+        like(communityPosts.content, `%${search}%`),
+        like(communityPosts.productInfo || "", `%${search}%`),
+        like(communityPosts.location || "", `%${search}%`),
+        like(customerProfiles.name, `%${search}%`)
       );
+      if (searchCondition) conditions.push(searchCondition);
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -116,9 +132,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (status) {
-    filtered = filtered.filter((p) => p.status.toUpperCase() === status);
-  }
+  // O fallback contém publicações de exemplo com estados diferentes;
+  // a API pública expõe apenas partilhas já entregues/aprovadas.
+  filtered = filtered.filter((p) => p.status === "ENTREGUE");
 
   if (search) {
     filtered = filtered.filter(

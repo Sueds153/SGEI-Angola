@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
-const JWT_SECRET_STRING =
-  process.env.JWT_SECRET || "importeasy-angola-dev-secret-change-in-production-secure-key";
-const JWT_SECRET = new TextEncoder().encode(JWT_SECRET_STRING);
+const configuredJwtSecret = process.env.JWT_SECRET;
+const jwtSecret = configuredJwtSecret || (process.env.NODE_ENV === "production" ? null : "local-development-only-secret-change-before-deploy");
+const JWT_SECRET = jwtSecret ? new TextEncoder().encode(jwtSecret) : null;
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -15,7 +15,7 @@ export async function proxy(request: NextRequest) {
     const sessionCookie = request.cookies.get("importeasy_session")?.value;
 
     let isValidAdmin = false;
-    if (sessionCookie) {
+    if (sessionCookie && JWT_SECRET) {
       try {
         const { payload } = await jwtVerify(sessionCookie, JWT_SECRET);
         if (payload && payload.role === "admin") {
@@ -38,11 +38,30 @@ export async function proxy(request: NextRequest) {
   }
 
   // 2. Cabeçalhos de Segurança
-  const response = NextResponse.next();
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const isDev = process.env.NODE_ENV === "development";
+  const csp = [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://connect.facebook.net${isDev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data: https:",
+    "connect-src 'self' https: wss:",
+    "frame-src 'self' https:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https:",
+    "frame-ancestors 'none'",
+    ...(process.env.NODE_ENV === "production" ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
 
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("X-XSS-Protection", "1; mode=block");
+  response.headers.set("Content-Security-Policy", csp);
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set(
     "Permissions-Policy",

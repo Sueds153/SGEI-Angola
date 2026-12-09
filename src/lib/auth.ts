@@ -18,12 +18,11 @@ if (
   throw new Error("JWT_SECRET deve estar configurado com pelo menos 32 caracteres em produção.");
 }
 
-const JWT_SECRET = new TextEncoder().encode(
-  configuredJwtSecret ||
-    (isProductionBuild
-      ? "build-only-secret-not-valid-at-runtime"
-      : "importeasy-angola-dev-secret-change-in-production-secure-key")
-);
+const jwtSecret = configuredJwtSecret || (isProductionBuild ? null : undefined);
+if (process.env.NODE_ENV === "production" && !isProductionBuild && !jwtSecret) {
+  throw new Error("JWT_SECRET tem de estar configurado em produção.");
+}
+const JWT_SECRET = new TextEncoder().encode(jwtSecret || "local-development-only-secret-change-before-deploy");
 const COOKIE_NAME = "importeasy_session";
 const CUSTOMER_MAX_AGE = 60 * 60 * 24 * 7; // 7 dias para clientes comuns
 const ADMIN_MAX_AGE = 60 * 60 * 4; // 4 horas para administradores (norma bancária estrita)

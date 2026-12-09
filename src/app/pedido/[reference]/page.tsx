@@ -9,6 +9,7 @@ import { Package, Phone, MapPin, CreditCard, MessageCircle, Clock } from "lucide
 import { OrderActions } from "@/components/order/OrderActions";
 import { PaymentProofUpload } from "@/components/order/PaymentProofUpload";
 import { ResponsiveImage } from "@/components/ui/ResponsiveImage";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,8 @@ export default async function OrderPage({
   params: Promise<{ reference: string }>;
 }) {
   const { reference } = await params;
-  const data = await getOrderByReference(reference);
+  const session = await getSession();
+  const data = await getOrderByReference(reference, session?.userId, session?.role === "admin");
   if (!data) notFound();
 
   const { order, items, address, payment, shipment, trackingEvents } = data;

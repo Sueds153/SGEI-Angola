@@ -89,7 +89,7 @@ export default function RastrearPage() {
     if (found) {
       setOrder(found);
     } else {
-      setError("Pedido não encontrado na base de dados. Verifique a referência (ex: SG-14023) ou fale no WhatsApp com o apoio ao cliente.");
+      setError("Pedido não encontrado na base de dados. Verifique a referência enviada após a encomenda ou fale com o apoio ao cliente.");
     }
     setLoading(false);
   };
@@ -110,7 +110,7 @@ export default function RastrearPage() {
         <div className="text-center mb-10">
           <h1 className="text-3xl font-bold text-ink-900 mb-2">Rastrear o seu pedido</h1>
           <p className="text-ink-600">
-            Insira o código do pedido (ex: SG-14023) para ver o status e a entrega.
+            Insira a referência recebida após criar o pedido para consultar o estado e a entrega.
           </p>
         </div>
 
@@ -123,7 +123,7 @@ export default function RastrearPage() {
               type="text"
               value={reference}
               onChange={(e) => setReference(e.target.value.toUpperCase())}
-              placeholder="SG-14023"
+              placeholder="SG-A1B2C3D4E5F678901234ABCD"
               className="w-full pl-12 pr-4 py-4 border border-ink-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:border-transparent text-ink-900 placeholder-ink-400 text-center text-lg font-mono tracking-wider uppercase"
               required
             />

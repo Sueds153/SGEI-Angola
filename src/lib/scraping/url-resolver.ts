@@ -1,4 +1,5 @@
 import { loadPricingConfig, calculatePrice } from "@/lib/pricing";
+import { isAllowedMarketplaceUrl } from "@/lib/security/marketplace-url";
 
 export interface ResolvedProductInfo {
   success: boolean;
@@ -79,20 +80,39 @@ export function detectPlatform(urlStr: string): { name: string; key: string } {
 
 export async function resolveFinalUrl(targetUrl: string): Promise<string> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    let current = new URL(targetUrl);
+    if (!isAllowedMarketplaceUrl(current.href)) return targetUrl;
 
-    const res = await fetch(targetUrl, {
-      method: "GET",
-      headers: {
-        "User-Agent": USER_AGENTS[0],
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      },
-      redirect: "follow",
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    return res.url || targetUrl;
+    for (let hop = 0; hop < 6; hop++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      let response: Response;
+      try {
+        response = await fetch(current.href, {
+          method: "GET",
+          headers: {
+            "User-Agent": USER_AGENTS[0],
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          },
+          redirect: "manual",
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (response.status < 300 || response.status >= 400) {
+        await response.body?.cancel().catch(() => undefined);
+        return current.href;
+      }
+      const location = response.headers.get("location");
+      await response.body?.cancel().catch(() => undefined);
+      if (!location) return current.href;
+      const next = new URL(location, current);
+      if (!isAllowedMarketplaceUrl(next.href)) return current.href;
+      current = next;
+    }
+    return current.href;
   } catch {
     return targetUrl;
   }
@@ -148,22 +168,39 @@ export async function resolveAndScrapeUrl(rawInput: string): Promise<ResolvedPro
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 9000);
+    try {
+      const response = await fetch(finalUrl, {
+        method: "GET",
+        headers: {
+          "User-Agent": USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)],
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+          "Accept-Language": "pt-PT,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+          "Cache-Control": "no-cache",
+        },
+        redirect: "manual",
+        signal: controller.signal,
+      });
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel().catch(() => undefined);
+        return {
+          success: false,
+          status: "unsupported",
+          platform: platform.name,
+          title: "",
+          currency: "USD",
+          images: [],
+          sourceUrl: finalUrl,
+          error: "A loja redireccionou para um domínio não validado.",
+        };
+      }
 
-    const response = await fetch(finalUrl, {
-      method: "GET",
-      headers: {
-        "User-Agent": USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)],
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-        "Accept-Language": "pt-PT,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Cache-Control": "no-cache",
-      },
-      redirect: "follow",
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      html = await response.text();
+      if (response.ok) {
+        html = await response.text();
+      } else {
+        await response.body?.cancel().catch(() => undefined);
+      }
+    } finally {
+      clearTimeout(timeoutId);
     }
   } catch {
     // Se falhar o fetch direto (bloqueio ou timeout), prossegue para fallback gracioso

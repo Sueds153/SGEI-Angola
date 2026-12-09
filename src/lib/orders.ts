@@ -9,7 +9,7 @@ import {
 } from "@/db/schema";
 import type { OrderStatus, PaymentMethod } from "./types";
 import { eq, and, desc } from "drizzle-orm";
-import { generateOrderReference, slugify } from "./utils";
+import { generateOrderReference, isHighEntropyOrderReference, slugify } from "./utils";
 import { calculatePrice, loadPricingConfig } from "./pricing";
 import type { OrderCreateInput } from "./types";
 import { findOrCreateCustomerByPhone } from "./auth";
@@ -191,13 +191,14 @@ export async function createOrderFromInput(input: OrderCreateInput): Promise<Cre
   };
 }
 
-export async function getOrderByReference(reference: string) {
+export async function getOrderByReference(reference: string, customerId?: number, isAdmin = false) {
   const [order] = await db
     .select()
     .from(orders)
     .where(eq(orders.reference, reference))
     .limit(1);
   if (!order) return null;
+  if (!isHighEntropyOrderReference(order.reference) && !isAdmin && customerId !== order.customerId) return null;
   const [items, address, payment, shipment, tracking] = await Promise.all([
     db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
     db.select().from(addresses).where(eq(addresses.orderId, order.id)).limit(1),

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 import * as Sentry from "@sentry/nextjs";
 import "./compiled.css";
@@ -47,7 +48,10 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // CSP com nonce exige HTML renderizado por pedido.
+  await connection();
+
   return (
     <html lang="pt-AO">
       <body className="min-h-screen flex flex-col bg-white text-ink-900 antialiased overflow-x-hidden selection:bg-brand-600 selection:text-white">

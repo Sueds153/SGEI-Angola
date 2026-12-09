@@ -13,9 +13,14 @@ export function slugify(input: string): string {
 }
 
 export function generateOrderReference(): string {
-  const prefix = "SG";
-  const num = Math.floor(10000 + Math.random() * 90000);
-  return `${prefix}-${num}`;
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  const token = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `SG-${token.toUpperCase()}`;
+}
+
+export function isHighEntropyOrderReference(reference: string): boolean {
+  return /^SG-[a-f0-9]{24}$/i.test(reference);
 }
 
 export function truncate(text: string, max: number): string {

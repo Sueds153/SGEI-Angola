@@ -14,6 +14,7 @@ export function AccountForms() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [website, setWebsite] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +29,7 @@ export function AccountForms() {
         body: JSON.stringify(
           mode === "login"
             ? { emailOrPhone: email, password }
-            : { name, email, phone, password }
+            : { name, email, phone, password, website }
         ),
       });
       const data = await res.json();
@@ -75,6 +76,12 @@ export function AccountForms() {
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">
+        {mode === "register" && (
+          <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">
+            <label htmlFor="website">Deixa este campo vazio</label>
+            <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </div>
+        )}
         {mode === "register" && (
           <>
             <Input label="Nome" value={name} onChange={(e) => setName(e.target.value)} required />

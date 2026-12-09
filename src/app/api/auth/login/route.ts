@@ -4,27 +4,22 @@ import { authenticateAdmin, authenticateCustomer, createSession } from "@/lib/au
 import { db } from "@/db";
 import { auditLogs, loginAttempts } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { getHashedClientIp } from "@/lib/security/rate-limit";
 
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutos de bloqueio
 
-function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0].trim();
-  }
-  return req.headers.get("x-real-ip") || "127.0.0.1";
-}
-
 const schema = z.object({
   email: z.string().email().optional().or(z.literal("")),
-  emailOrPhone: z.string().optional(),
-  password: z.string().min(4, "A palavra-passe deve conter pelo menos 4 caracteres"),
+  emailOrPhone: z.string().max(255).optional(),
+  password: z.string().min(8).max(200),
   role: z.enum(["admin", "customer"]).optional(),
 });
 
 export async function POST(req: Request) {
-  const clientIp = getClientIp(req);
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (contentLength > 8_192) return NextResponse.json({ error: "Pedido demasiado grande." }, { status: 413 });
+  const clientIp = getHashedClientIp(req);
   const now = Date.now();
 
   const body = await req.json().catch(() => null);
@@ -75,7 +70,7 @@ export async function POST(req: Request) {
           await db.insert(auditLogs).values({
             action: "ADMIN_LOGIN_FAILED",
             entityType: "auth",
-            entityId: identifier || "unknown",
+            entityId: "unknown",
             ip: clientIp,
             newValue: {
               attemptCount: currentAttempts,

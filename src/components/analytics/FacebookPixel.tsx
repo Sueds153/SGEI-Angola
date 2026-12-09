@@ -1,21 +1,47 @@
 "use client";
 
-import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, Suspense } from "react";
 
-const PIXEL_ID = process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID || "1859426622080634";
+const candidatePixelId = process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID || "1859426622080634";
+const PIXEL_ID = /^\d{5,20}$/.test(candidatePixelId) ? candidatePixelId : "";
 
 declare global {
   interface Window {
-    fbq: (...args: unknown[]) => void;
-    _fbq: (...args: unknown[]) => void;
+    fbq?: (...args: unknown[]) => void;
+    _fbq?: (...args: unknown[]) => void;
   }
 }
 
 function FacebookPixelInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  useEffect(() => {
+    if (!PIXEL_ID || window.fbq) return;
+
+    const queue: unknown[][] = [];
+    const fbq = ((...args: unknown[]) => { queue.push(args); }) as Window["fbq"] & {
+      queue?: unknown[][];
+      loaded?: boolean;
+      version?: string;
+      push?: Window["fbq"];
+    };
+    fbq.queue = queue;
+    fbq.loaded = true;
+    fbq.version = "2.0";
+    fbq.push = fbq;
+    window.fbq = fbq;
+    window._fbq = fbq;
+    fbq("init", PIXEL_ID);
+
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = "https://connect.facebook.net/en_US/fbevents.js";
+    const nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
+    if (nonce) script.nonce = nonce;
+    document.head.appendChild(script);
+  }, []);
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.fbq) {
@@ -25,25 +51,7 @@ function FacebookPixelInner() {
 
   return (
     <>
-      <Script
-        id="facebook-pixel-sdk"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: `
-            !function(f,b,e,v,n,t,s)
-            {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-            if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-            n.queue=[];t=b.createElement(e);t.async=!0;
-            t.src=v;s=b.getElementsByTagName(e)[0];
-            s.parentNode.insertBefore(t,s)}(window, document,'script',
-            'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${PIXEL_ID}');
-            fbq('track', 'PageView');
-          `,
-        }}
-      />
-      <noscript>
+      {PIXEL_ID && <noscript>
         <img
           src={`https://www.facebook.com/tr?id=${PIXEL_ID}&ev=PageView&noscript=1`}
           height="1"
@@ -51,7 +59,7 @@ function FacebookPixelInner() {
           style={{ display: "none" }}
           alt=""
         />
-      </noscript>
+      </noscript>}
     </>
   );
 }

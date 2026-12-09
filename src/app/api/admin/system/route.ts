@@ -2,8 +2,20 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { updateExchangeRatesInDb, getExchangeRates, clearExchangeRateCache } from "@/lib/exchange-rates";
 import { clearScrapingCache, getCacheStats } from "@/lib/scraping";
+import { z } from "zod";
 
 export const dynamic = "force-dynamic";
+
+const actionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("update-rates") }).strict(),
+  z.object({ action: z.literal("clear-cache"), productId: z.string().max(255).optional() }).strict(),
+  z.object({
+    action: z.literal("set-rates"),
+    USD_TO_AOA: z.coerce.number().finite().min(1).max(1_000_000),
+    EUR_TO_AOA: z.coerce.number().finite().min(1).max(1_000_000),
+    CNY_TO_AOA: z.coerce.number().finite().min(1).max(1_000_000),
+  }).strict(),
+]);
 
 // GET: Retorna status do sistema
 export async function GET() {
@@ -40,10 +52,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
 
-  const body = await req.json().catch(() => ({}));
-  const { action } = body;
+  const body = await req.json().catch(() => null);
+  const parsed = actionSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+  const data = parsed.data;
 
-  switch (action) {
+  switch (data.action) {
     case "update-rates":
       const updated = await updateExchangeRatesInDb();
       return NextResponse.json({
@@ -53,7 +67,7 @@ export async function POST(req: Request) {
       });
 
     case "clear-cache":
-      const productId = body.productId;
+      const productId = data.productId;
       clearScrapingCache(productId || undefined);
       return NextResponse.json({
         success: true,
@@ -61,10 +75,7 @@ export async function POST(req: Request) {
       });
 
     case "set-rates":
-      const { USD_TO_AOA, EUR_TO_AOA, CNY_TO_AOA } = body;
-      if (!USD_TO_AOA || !EUR_TO_AOA || !CNY_TO_AOA) {
-        return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
-      }
+      const { USD_TO_AOA, EUR_TO_AOA, CNY_TO_AOA } = data;
       
       const { setPricingConfig } = await import("@/lib/pricing");
       await setPricingConfig("exchangeRateUsdToAoa", String(USD_TO_AOA));
@@ -80,7 +91,6 @@ export async function POST(req: Request) {
         rates: { USD_TO_AOA, EUR_TO_AOA, CNY_TO_AOA },
       });
 
-    default:
-      return NextResponse.json({ error: "Ação desconhecida" }, { status: 400 });
   }
+  return NextResponse.json({ error: "Ação desconhecida." }, { status: 400 });
 }

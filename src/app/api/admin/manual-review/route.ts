@@ -3,20 +3,18 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/db";
 import { manualReviewQueue, users } from "@/db/schema";
-import { eq, desc, sql, and, or, ilike } from "drizzle-orm";
+import { eq, desc, sql, and, or, ilike, inArray } from "drizzle-orm";
 
 const updateSchema = z.object({
   status: z.enum(["PENDING", "IN_PROGRESS", "RESOLVED", "FAILED"]).optional(),
-  assignedTo: z.number().nullable().optional(),
-  priority: z.number().optional(),
-  lastError: z.string().nullable().optional(),
-  attempts: z.number().optional(),
-});
+  assignedTo: z.number().int().positive().nullable().optional(),
+  priority: z.number().int().min(0).max(100).optional(),
+}).strict().refine((value) => Object.keys(value).length > 0);
 
 const filterSchema = z.object({
   status: z.enum(["PENDING", "IN_PROGRESS", "RESOLVED", "FAILED", "ALL"]).optional(),
   priority: z.string().optional(),
-  search: z.string().optional(),
+  search: z.string().max(200).optional(),
   limit: z.coerce.number().min(1).max(100).optional(),
   offset: z.coerce.number().min(0).optional(),
 });
@@ -29,13 +27,15 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const filters = filterSchema.parse({
+  const parsedFilters = filterSchema.safeParse({
     status: searchParams.get("status"),
     priority: searchParams.get("priority"),
     search: searchParams.get("search"),
     limit: searchParams.get("limit"),
     offset: searchParams.get("offset"),
   });
+  if (!parsedFilters.success) return NextResponse.json({ error: "Filtros inválidos." }, { status: 400 });
+  const filters = parsedFilters.data;
 
   const limit = filters.limit || 50;
   const offset = filters.offset || 0;
@@ -91,7 +91,7 @@ export async function GET(req: Request) {
   } catch (error: any) {
     console.error("[manual-review] GET failed:", error);
     return NextResponse.json(
-      { error: `Erro na base de dados: ${error?.message || "desconhecido"}` },
+      { error: "Não foi possível carregar a fila de revisão." },
       { status: 500 }
     );
   }
@@ -108,7 +108,7 @@ export async function GET(req: Request) {
     const userRows = await db
       .select({ id: users.id, email: users.email })
       .from(users)
-      .where(sql`${users.id} IN (${Array.from(userIds).join(",")})`);
+      .where(inArray(users.id, Array.from(userIds)));
     userRows.forEach((u) => userEmails.set(u.id, u.email));
   }
 
@@ -140,7 +140,7 @@ export async function PATCH(req: Request) {
   const body = await req.json().catch(() => null);
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Dados inválidos", details: parsed.error.format() }, { status: 400 });
+    return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
   }
 
   const [existing] = await db.select().from(manualReviewQueue).where(eq(manualReviewQueue.id, id)).limit(1);

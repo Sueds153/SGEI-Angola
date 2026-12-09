@@ -20,6 +20,7 @@ import { parseAliExpressHtml } from "@/lib/scraping/aliexpress-parser";
 import { parseSheinHtml } from "@/lib/scraping/shein-parser";
 import { parseVintedHtml } from "@/lib/scraping/vinted-parser";
 import type { NormalizedProduct } from "@/lib/types";
+import { isAllowedMarketplaceUrl } from "@/lib/security/marketplace-url";
 
 export interface ResolutionAttempt {
   method: string;
@@ -674,7 +675,7 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(url);
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+    if (parsedUrl.protocol !== "https:" || !isAllowedMarketplaceUrl(parsedUrl.href)) {
       throw new Error("Invalid protocol");
     }
   } catch {
@@ -686,7 +687,7 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
       currency: "USD",
       images: [],
       sourceUrl: url,
-      error: "Link inválido. Use um link completo começando com http:// ou https://",
+      error: "Link inválido ou domínio não suportado. Usa HTTPS da SHEIN, AliExpress, Vinted ou Xianyu.",
       errorCode: "INVALID_URL_FORMAT",
     };
   }
