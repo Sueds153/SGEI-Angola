@@ -1,5 +1,5 @@
 import type { XianyuRawItem } from "./types";
-import { XIANYU_MAX_SEARCH_RESULTS } from "./pre-filter";
+import { XIANYU_CANDIDATE_LIMIT, XIANYU_MAX_SEARCH_RESULTS } from "./pre-filter";
 
 const XIANYU_HOSTS = [
   "goofish.com",
@@ -337,10 +337,13 @@ async function searchViaApify(zhQuery: string): Promise<XianyuRawItem[] | null> 
   const rawActor =
     process.env.XIANYU_APIFY_ACTOR_ID || "pizani~xianyu-goofish-search-scraper";
   const actorId = rawActor.replace("/", "~").trim();
-  const maxItemsRaw = Number(process.env.XIANYU_APIFY_MAX_ITEMS ?? XIANYU_MAX_SEARCH_RESULTS);
+  const configuredMaxItems = Number(process.env.XIANYU_APIFY_MAX_ITEMS ?? XIANYU_CANDIDATE_LIMIT);
+  const maxItemsRaw = configuredMaxItems < XIANYU_MAX_SEARCH_RESULTS
+    ? XIANYU_CANDIDATE_LIMIT
+    : configuredMaxItems;
   const maxItems = Number.isFinite(maxItemsRaw) && maxItemsRaw > 0
-    ? Math.min(XIANYU_MAX_SEARCH_RESULTS, maxItemsRaw)
-    : XIANYU_MAX_SEARCH_RESULTS;
+    ? Math.min(XIANYU_CANDIDATE_LIMIT, maxItemsRaw)
+    : XIANYU_CANDIDATE_LIMIT;
 
   const inputPayload = actorId.includes("pizani")
     ? { keywords: [zhQuery], maxItems, detailLevel: "summary" }
@@ -387,7 +390,7 @@ export async function fetchXianyuSearchResults(
   try {
     const apifyItems = await searchViaApify(zhQuery);
     if (apifyItems && apifyItems.length > 0) {
-      return { items: apifyItems.slice(0, XIANYU_MAX_SEARCH_RESULTS), providerUsed: "apify", isDemoData: false };
+      return { items: apifyItems.slice(0, XIANYU_CANDIDATE_LIMIT), providerUsed: "apify", isDemoData: false };
     }
   } catch (err) {
     console.warn("[xianyu-client] Apify falhou, a tentar fallback:", err);
@@ -396,7 +399,7 @@ export async function fetchXianyuSearchResults(
   try {
     const oneboundItems = await searchViaOnebound(zhQuery);
     if (oneboundItems && oneboundItems.length > 0) {
-      return { items: oneboundItems.slice(0, XIANYU_MAX_SEARCH_RESULTS), providerUsed: "onebound", isDemoData: false };
+      return { items: oneboundItems.slice(0, XIANYU_CANDIDATE_LIMIT), providerUsed: "onebound", isDemoData: false };
     }
   } catch (err) {
     console.warn("[xianyu-client] Onebound falhou, a tentar fallback:", err);
@@ -405,7 +408,7 @@ export async function fetchXianyuSearchResults(
   try {
     const rapidItems = await searchViaRapidApi(zhQuery);
     if (rapidItems && rapidItems.length > 0) {
-      return { items: rapidItems.slice(0, XIANYU_MAX_SEARCH_RESULTS), providerUsed: "rapidapi", isDemoData: false };
+      return { items: rapidItems.slice(0, XIANYU_CANDIDATE_LIMIT), providerUsed: "rapidapi", isDemoData: false };
     }
   } catch (err) {
     console.warn("[xianyu-client] RapidAPI falhou, a tentar fallback:", err);

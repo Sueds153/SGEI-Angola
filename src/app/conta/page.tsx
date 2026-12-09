@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Container, Card } from "@/components/ui";
 import { AccountForms } from "@/components/account/AccountForms";
 import { XianyuPlanPanel } from "@/components/account/XianyuPlanPanel";
@@ -24,7 +25,9 @@ export default function ContaPage() {
         <div id="dados-conta"><AccountForms /></div>
       </Card>
       <Card className="mt-6 p-6">
-        <XianyuPlanPanel />
+        <Suspense fallback={<p className="text-sm text-ink-500">A carregar os planos Xianyu...</p>}>
+          <XianyuPlanPanel />
+        </Suspense>
       </Card>
     </Container>
   );

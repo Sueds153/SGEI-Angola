@@ -1,6 +1,10 @@
 import type { XianyuRawItem } from "./types";
 
 export const XIANYU_MAX_SEARCH_RESULTS = 10;
+// Buscar mais candidatos antes dos filtros permite devolver até 10 anúncios
+// relevantes de vendedores verificados, mesmo quando o fornecedor ordena
+// resultados sem reputação primeiro.
+export const XIANYU_CANDIDATE_LIMIT = 50;
 
 const ACCESSORY_INTENT_RE =
   /\b(capa|capinha|pel[ií]cula|carregador|cabo|bateria|caixa|ecr[aã]|tela|pe[cç]a|pe[cç]as|placa|funda|bracelete|correia|case|charger|screen|part|parts|shell)\b/i;

@@ -34,6 +34,30 @@ function decodeHtmlEntities(str: string): string {
     .replace(/\\u0026/g, "&");
 }
 
+function parsePrice(value: unknown): number {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 0;
+  if (value && typeof value === "object") {
+    const amount = value as { amount?: unknown; value?: unknown; price?: unknown };
+    return parsePrice(amount.amount ?? amount.value ?? amount.price);
+  }
+  if (typeof value !== "string") return 0;
+  let normalized = value.replace(/[^\d.,-]/g, "").trim();
+  if (!normalized || !/\d/.test(normalized)) return 0;
+  const comma = normalized.lastIndexOf(",");
+  const dot = normalized.lastIndexOf(".");
+  if (comma >= 0 && dot >= 0) {
+    const decimal = comma > dot ? "," : ".";
+    normalized = normalized.replace(/[.,]/g, (separator, offset) => separator === decimal && offset === Math.max(comma, dot) ? "." : "");
+  } else if (comma >= 0) {
+    normalized = normalized.replace(/\./g, "").replace(",", ".");
+  } else if ((normalized.match(/\./g) || []).length > 1) {
+    const lastDot = normalized.lastIndexOf(".");
+    normalized = normalized.replace(/\./g, (separator, offset) => offset === lastDot ? "." : "");
+  }
+  const parsed = Number.parseFloat(normalized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 function extractJsonFromScript(html: string, pattern: RegExp): any | null {
   const match = html.match(pattern);
   if (match?.[1]) {
@@ -46,15 +70,15 @@ function extractJsonFromScript(html: string, pattern: RegExp): any | null {
   return null;
 }
 
-export function parseSheinHtml(html: string, productId: string): ParsedSheinProduct | null {
+export function parseSheinHtml(html: string, productId: string, fallbackCurrency = "USD"): ParsedSheinProduct | null {
   try {
     let title = "";
     let images: string[] = [];
-    let price = { min: 0, max: 0, original: 0, currency: "USD" };
+    let price = { min: 0, max: 0, original: 0, currency: fallbackCurrency };
     let rating = { average: 0, count: 0 };
     let orders = 0;
     let skuList: ParsedSheinProduct["skuList"] = [];
-    let currency = "USD";
+    let currency = fallbackCurrency;
 
     // 1. Tenta extrair do __INITIAL_STATE__ ou data-state (mais confiável)
     const initialStatePatterns = [
@@ -85,14 +109,14 @@ export function parseSheinHtml(html: string, productId: string): ParsedSheinProd
         title = goods.goods_name || goods.title || goods.name || "";
         
         // Preço
-        const salePrice = goods.sale_price?.amount || goods.price?.amount || goods.minPrice || 0;
-        const originalPrice = goods.original_price?.amount || goods.retail_price?.amount || goods.maxPrice || salePrice;
-        const currencyCode = goods.sale_price?.currency || goods.price?.currency || goods.currency || "USD";
+        const salePrice = parsePrice(goods.sale_price ?? goods.price ?? goods.minPrice ?? goods.salePrice);
+        const originalPrice = parsePrice(goods.original_price ?? goods.retail_price ?? goods.maxPrice ?? goods.originalPrice) || salePrice;
+        const currencyCode = goods.sale_price?.currency || goods.price?.currency || goods.currency || fallbackCurrency;
         
         price = {
-          min: parseFloat(salePrice) || 0,
-          max: parseFloat(originalPrice) || parseFloat(salePrice) || 0,
-          original: parseFloat(originalPrice) || parseFloat(salePrice) || 0,
+          min: salePrice,
+          max: originalPrice,
+          original: originalPrice,
           currency: currencyCode,
         };
         currency = currencyCode;
@@ -126,7 +150,7 @@ export function parseSheinHtml(html: string, productId: string): ParsedSheinProd
               path: attr.path || attr.name || "",
               name: attr.value || attr.val || "",
             })),
-            skuPrice: parseFloat(sku.price?.amount || sku.sale_price || "0") || 0,
+            skuPrice: parsePrice(sku.price ?? sku.sale_price),
             skuStock: parseInt(sku.stock || sku.quantity || "999") || 999,
             skuImage: sku.image ? (sku.image.startsWith("//") ? "https:" + sku.image : sku.image) : null,
           }));

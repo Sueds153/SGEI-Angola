@@ -110,8 +110,25 @@ test.describe("parsers do scraper", () => {
     expect(parseSheinHtml(html, "12345678")).toBeNull();
   });
 
+  test("SHEIN lê preço com vírgula decimal e moeda regional sem perder a identidade do artigo", () => {
+    const html = `<script>window.__INITIAL_STATE__={"productDetail":{"goods":{"goods_id":"12345678","goods_name":"Vestido real","sale_price":{"amount":"€ 12,50"},"image_urls":["https://img.ltwebstatic.com/product.jpg"]}}};</script>`;
+    expect(parseSheinHtml(html, "12345678", "EUR")).toMatchObject({
+      title: "Vestido real",
+      price: { min: 12.5, currency: "EUR" },
+      currency: "EUR",
+    });
+  });
+
   test("AliExpress rejeita HTML sem identidade do produto solicitado", () => {
     const html = `<title>Produto recomendado</title><script type="application/ld+json">{"name":"Produto recomendado","image":"https://ae01.alicdn.com/kf/recommended.jpg","offers":{"price":"9.99"}}</script>`;
     expect(parseAliExpressHtml(html, "1005001234567890")).toBeNull();
+  });
+
+  test("AliExpress lê preço de variante localizado e moeda do domínio regional", () => {
+    const html = `<meta property="og:url" content="https://pt.aliexpress.com/item/1005001234567890.html"><script id="__NEXT_DATA__">{"props":{"pageProps":{"product":{"itemId":"1005001234567890","title":"Relógio","price":{"min":"1.234,56","currency":"EUR"}}}}}</script><img src="https://ae01.alicdn.com/kf/watch.jpg">`;
+    expect(parseAliExpressHtml(html, "1005001234567890", "EUR")).toMatchObject({
+      title: "Relógio",
+      price: { min: 1234.56, currency: "EUR" },
+    });
   });
 });

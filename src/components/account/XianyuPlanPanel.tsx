@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle2, Clock, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -31,30 +32,33 @@ interface SubscriptionApiState {
 }
 
 export function XianyuPlanPanel() {
+  const searchParams = useSearchParams();
+  const requestedPlan = searchParams.get("plano");
+  const validRequestedPlan = requestedPlan === "BASIC" || requestedPlan === "PRO" || requestedPlan === "RESELLER"
+    ? requestedPlan
+    : null;
   const [state, setState] = useState<SubscriptionApiState | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedPlan, setSelectedPlan] = useState<"BASIC" | "PRO" | "RESELLER">("PRO");
+  const [selectedPlanOverride, setSelectedPlanOverride] = useState<"BASIC" | "PRO" | "RESELLER" | null>(null);
+  const selectedPlan = selectedPlanOverride || validRequestedPlan || "PRO";
   const [proofRef, setProofRef] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadStatus() {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/xianyu/subscription");
-      const json = (await res.json()) as SubscriptionApiState;
-      if (res.ok) setState(json);
-    } catch {
-      // Silencioso para não afetar o formulário principal de login
-    } finally {
-      setLoading(false);
-    }
+  function loadStatus() {
+    return fetch("/api/xianyu/subscription")
+      .then(async (res) => ({ res, json: (await res.json()) as SubscriptionApiState }))
+      .then(({ res, json }) => {
+        if (res.ok) setState(json);
+      })
+      .catch(() => {
+        // Silencioso para não afectar o formulário principal de login
+      })
+      .finally(() => setLoading(false));
   }
 
   useEffect(() => {
-    const requestedPlan = new URLSearchParams(window.location.search).get("plano");
-    if (requestedPlan === "BASIC" || requestedPlan === "PRO" || requestedPlan === "RESELLER") setSelectedPlan(requestedPlan);
     loadStatus();
   }, []);
 
@@ -177,7 +181,7 @@ export function XianyuPlanPanel() {
                     name="xianyuPlan"
                     value={plan.code}
                     checked={selectedPlan === plan.code}
-                    onChange={() => setSelectedPlan(plan.code as "BASIC" | "PRO" | "RESELLER")}
+                    onChange={() => setSelectedPlanOverride(plan.code as "BASIC" | "PRO" | "RESELLER")}
                   />
                   <div>
                     <p className="font-bold text-ink-900">{plan.name}</p>

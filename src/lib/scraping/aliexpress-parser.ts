@@ -47,6 +47,30 @@ function extractJsonLd(html: string): any[] {
   }
 }
 
+function parsePrice(value: unknown): number {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 0;
+  if (value && typeof value === "object") {
+    const amount = value as { amount?: unknown; value?: unknown; price?: unknown };
+    return parsePrice(amount.amount ?? amount.value ?? amount.price);
+  }
+  if (typeof value !== "string") return 0;
+  let normalized = value.replace(/[^\d.,-]/g, "").trim();
+  if (!normalized || !/\d/.test(normalized)) return 0;
+  const comma = normalized.lastIndexOf(",");
+  const dot = normalized.lastIndexOf(".");
+  if (comma >= 0 && dot >= 0) {
+    const decimal = comma > dot ? "," : ".";
+    normalized = normalized.replace(/[.,]/g, (separator, offset) => separator === decimal && offset === Math.max(comma, dot) ? "." : "");
+  } else if (comma >= 0) {
+    normalized = normalized.replace(/\./g, "").replace(",", ".");
+  } else if ((normalized.match(/\./g) || []).length > 1) {
+    const lastDot = normalized.lastIndexOf(".");
+    normalized = normalized.replace(/\./g, (separator, offset) => offset === lastDot ? "." : "");
+  }
+  const parsed = Number.parseFloat(normalized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 function extractNextData(html: string): any {
   try {
     const match = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
@@ -71,8 +95,8 @@ function extractSkuData(html: string): any {
   return null;
 }
 
-function extractPrice(html: string): { min: number; max: number; original: number; currency: string } {
-  let currency = "USD";
+function extractPrice(html: string, fallbackCurrency: string): { min: number; max: number; original: number; currency: string } {
+  let currency = fallbackCurrency;
 
   // 1. Tenta JSON-LD schema.org Product/Offers (mais confiável)
   const jsonLd = extractJsonLd(html);
@@ -80,13 +104,13 @@ function extractPrice(html: string): { min: number; max: number; original: numbe
     if (ld["@type"] === "Product" && ld.offers) {
       const offers = Array.isArray(ld.offers) ? ld.offers[0] : ld.offers;
       if (offers.price) {
-        const price = parseFloat(String(offers.price));
+        const price = parsePrice(offers.price);
         if (offers.priceCurrency) currency = offers.priceCurrency.toUpperCase();
         return { min: price, max: price, original: price, currency };
       }
       if (offers.lowPrice && offers.highPrice) {
-        const min = parseFloat(String(offers.lowPrice));
-        const max = parseFloat(String(offers.highPrice));
+        const min = parsePrice(offers.lowPrice);
+        const max = parsePrice(offers.highPrice);
         if (offers.priceCurrency) currency = offers.priceCurrency.toUpperCase();
         return { min, max, original: max, currency };
       }
@@ -99,8 +123,8 @@ function extractPrice(html: string): { min: number; max: number; original: numbe
     const product = nextData.props.pageProps.product;
     // Estrutura típica: product.price.min, product.price.max, product.price.currency
     if (product.price) {
-      const min = parseFloat(String(product.price.min || product.price.salePrice || 0));
-      const max = parseFloat(String(product.price.max || product.price.originalPrice || product.price.salePrice || 0));
+      const min = parsePrice(product.price.min ?? product.price.salePrice ?? product.price.amount);
+      const max = parsePrice(product.price.max ?? product.price.originalPrice ?? product.price.salePrice ?? product.price.amount);
       if (product.price.currency) currency = product.price.currency.toUpperCase();
       if (min > 0 || max > 0) {
         return { min: min || max, max: max || min, original: max || min, currency };
@@ -108,8 +132,8 @@ function extractPrice(html: string): { min: number; max: number; original: numbe
     }
     // Fallback: campos diretos
     if (product.salePrice || product.originalPrice) {
-      const min = parseFloat(String(product.salePrice || product.originalPrice || 0));
-      const max = parseFloat(String(product.originalPrice || product.salePrice || 0));
+      const min = parsePrice(product.salePrice ?? product.originalPrice);
+      const max = parsePrice(product.originalPrice ?? product.salePrice);
       if (product.currencyCode) currency = product.currencyCode.toUpperCase();
       return { min, max, original: max, currency };
     }
@@ -173,7 +197,7 @@ function extractImages(html: string): string[] {
 
   // Fallback: extrai tags img
   if (images.length === 0) {
-    const imgPatterns = html.match(/<img[^>]*src=["']([^"']*?)"['"][^>]*>/gi) || [];
+    const imgPatterns = html.match(/<img[^>]*src=["']([^"']*?)["'][^>]*>/gi) || [];
     for (const match of imgPatterns) {
       const src = match.match(/src=["']([^"']*?)["']/);
       if (src?.[1]) {
@@ -229,7 +253,7 @@ function containsRequestedProduct(html: string, productId: string): boolean {
   return identityPatterns.some((pattern) => pattern.test(html));
 }
 
-export function parseAliExpressHtml(html: string, productId: string): AliExpressProduct | null {
+export function parseAliExpressHtml(html: string, productId: string, fallbackCurrency = "USD"): AliExpressProduct | null {
   if (!html || html.length < 100) {
     console.warn('[AliExpress Parser] HTML muito curto, ignorando');
     return null;
@@ -242,7 +266,7 @@ export function parseAliExpressHtml(html: string, productId: string): AliExpress
 
     // Extrai dados básicos
     const title = extractTitle(html);
-    const price = extractPrice(html);
+    const price = extractPrice(html, fallbackCurrency);
     const images = extractImages(html);
 
     // Validação extra: se o preço parece irrealista (ex: $0.01 ou > $10000), rejeita

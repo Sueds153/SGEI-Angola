@@ -100,6 +100,16 @@ function getRandomUserAgent(): string {
   return USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
 }
 
+function getMarketplaceFallbackCurrency(url: string): "EUR" | "USD" {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    if (hostname.endsWith(".pt") || hostname.startsWith("pt.")) return "EUR";
+  } catch {
+    // Mantém a moeda padrão para URLs inesperados.
+  }
+  return "USD";
+}
+
 function cleanFailedCache(): void {
   const now = Date.now();
   for (const [key, value] of failedResolutionCache.entries()) {
@@ -375,10 +385,10 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
       let parsed = null;
       if (platform === "ALIEXPRESS") {
         const productId = extractProductId(url)?.id;
-        if (productId) parsed = parseAliExpressHtml(freeResult.html, productId);
+        if (productId) parsed = parseAliExpressHtml(freeResult.html, productId, getMarketplaceFallbackCurrency(url));
       } else if (platform === "SHEIN") {
         const productId = extractProductId(url)?.id;
-        if (productId) parsed = parseSheinHtml(freeResult.html, productId);
+        if (productId) parsed = parseSheinHtml(freeResult.html, productId, getMarketplaceFallbackCurrency(url));
       } else if (platform === "VINTED") {
         const productId = extractProductId(url)?.id;
         if (productId) {
@@ -467,9 +477,9 @@ async function tryDirectScraping(url: string, platform: string): Promise<RobustR
       let parsed = null;
       const productId = extractProductId(url)?.id;
       if (platform === "ALIEXPRESS" && productId) {
-        parsed = parseAliExpressHtml(scrapeResult.html, productId);
+        parsed = parseAliExpressHtml(scrapeResult.html, productId, getMarketplaceFallbackCurrency(url));
       } else if (platform === "SHEIN" && productId) {
-        parsed = parseSheinHtml(scrapeResult.html, productId);
+        parsed = parseSheinHtml(scrapeResult.html, productId, getMarketplaceFallbackCurrency(url));
       } else if (platform === "VINTED" && productId) {
         const vintedItem = parseVintedHtml(scrapeResult.html, productId);
         // Reject fee-only metadata (for example 0,70 EUR) as an article price.
@@ -774,37 +784,25 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
   // e imagem vêm da página HTTPS oficial da partilha; sem preço nessa página,
   // pedimos o valor manualmente em vez de rejeitar o link ou inventar um preço.
   const shareLinkStartedAt = Date.now();
-  const sheinShareDetails = await resolveSheinShareLink(url);
+  let scraperTargetUrl = url;
+  let sheinShareDetails: SheinShareLinkDetails | null = null;
+  sheinShareDetails = await resolveSheinShareLink(url);
   if (sheinShareDetails) {
-    const catalogLookupUrl = new URL(url);
-    catalogLookupUrl.searchParams.set("goods_sn", sheinShareDetails.productId);
-    const catalogResult = await tryInternalCatalog(catalogLookupUrl.toString());
+    // O URL onelink é apenas uma página de redireccionamento da app; anexar
+    // goods_sn a esse domínio não encontra o artigo nem permite ao scraper ler
+    // o preço. Converter o ID obtido do deeplink para o formato público SHEIN.
+    scraperTargetUrl = `https://www.shein.com/p-${sheinShareDetails.productId}.html`;
+    const catalogResult = await tryInternalCatalog(scraperTargetUrl);
     if (catalogResult) {
       return { ...catalogResult, sourceUrl: url };
     }
-
-    const manualResult = createManualPriceFallback(
-      url,
-      "SHEIN",
-      "A página de partilha não disponibiliza o preço do artigo.",
-      [{ method: "shein_share_link", success: true, durationMs: Date.now() - shareLinkStartedAt }]
-    );
-    return {
-      ...manualResult,
-      productId: sheinShareDetails.productId,
-      externalId: sheinShareDetails.productId,
-      title: sheinShareDetails.title || manualResult.title,
-      images: sheinShareDetails.image ? [sheinShareDetails.image] : [],
-      defaultImage: sheinShareDetails.image || undefined,
-      error: "Artigo SHEIN identificado. A partilha não contém o preço; indique o valor que vê na loja.",
-    };
   }
   
   const allAttempts: ResolutionAttempt[] = [];
 
   // Resolve a URL final (segue redirects) - crucial para AliExpress onde o ID muda
   // ex: aliexpress.us/item/3256812288588680.html → pt.aliexpress.com/item/1005012474903432.html
-  const finalUrl = await resolveFinalUrl(url);
+  const finalUrl = await resolveFinalUrl(scraperTargetUrl);
 
   // CAMADA 1: Catálogo interno (instantâneo) - usa URL final para ID canônico
   const internalResult = await tryInternalCatalog(finalUrl);
@@ -839,7 +837,20 @@ export async function robustResolveProductUrl(rawInput: string): Promise<RobustR
   const lastError = allAttempts.find((a) => !a.success)?.error || "Não foi possível obter dados da loja";
   recordFailure(url, lastError);
   
-  return createManualPriceFallback(url, platform.toUpperCase(), lastError, allAttempts);
+  const manualResult = createManualPriceFallback(url, platform.toUpperCase(), lastError, allAttempts);
+  if (sheinShareDetails) {
+    return {
+      ...manualResult,
+      productId: sheinShareDetails.productId,
+      externalId: sheinShareDetails.productId,
+      title: sheinShareDetails.title || manualResult.title,
+      images: sheinShareDetails.image ? [sheinShareDetails.image] : manualResult.images,
+      defaultImage: sheinShareDetails.image || manualResult.defaultImage,
+      error: "Artigo SHEIN identificado, mas a loja não disponibilizou o preço actual. Indique o valor apresentado na página do produto.",
+      attempts: [{ method: "shein_share_link", success: true, durationMs: Date.now() - shareLinkStartedAt }, ...allAttempts],
+    };
+  }
+  return manualResult;
 }
 
 /**

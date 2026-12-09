@@ -24,7 +24,6 @@ export function XianyuSubscriptionsManager() {
   const [busyId, setBusyId] = useState<number | null>(null);
 
   async function load() {
-    setLoading(true);
     try {
       const res = await fetch("/api/admin/xianyu/subscriptions");
       if (res.ok) {

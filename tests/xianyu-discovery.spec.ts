@@ -321,8 +321,8 @@ test("chama Apify Goofish e normaliza seller, fotos e localização", async () =
     expect(calledUrl).toContain(
       "api.apify.com/v2/acts/pizani~xianyu-goofish-search-scraper/run-sync-get-dataset-items"
     );
-    expect(calledUrl).toContain("maxItems=10");
-    expect(sentMaxItems).toBe(10);
+    expect(calledUrl).toContain("maxItems=40");
+    expect(sentMaxItems).toBe(40);
     expect(res.providerUsed).toBe("apify");
     expect(res.isDemoData).toBe(false);
     expect(res.items[0].externalId).toBe("1021492407753");
@@ -336,5 +336,24 @@ test("chama Apify Goofish e normaliza seller, fotos e localização", async () =
     else process.env.XIANYU_APIFY_ACTOR_ID = prevActor;
     if (prevMaxItems === undefined) delete process.env.XIANYU_APIFY_MAX_ITEMS;
     else process.env.XIANYU_APIFY_MAX_ITEMS = prevMaxItems;
+  }
+});
+
+test("tradução local Xianyu mantém categoria, modelo e capacidade em pesquisas de acessórios", async () => {
+  const envKeys = ["GEMINI_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "FALLBACK_AI_API_KEY"] as const;
+  const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  envKeys.forEach((key) => delete process.env[key]);
+
+  try {
+    const query = await translateAndOptimizeXianyuQuery("capa iPhone 13 128 GB");
+    expect(query).toContain("手机壳");
+    expect(query).toContain("iPhone 13");
+    expect(query).toContain("128 GB");
+    expect(query).not.toContain("国行 无锁");
+  } finally {
+    for (const key of envKeys) {
+      const value = previous[key];
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
   }
 });

@@ -16,6 +16,15 @@ const COMMON_TERM_MAP: Array<[RegExp, string]> = [
   [/\biphone\s*12\s*pro\b/i, "iPhone 12 Pro 国行 无锁"],
   [/\biphone\s*12\b/i, "iPhone 12 国行 无锁"],
   [/\biphone\s*11\b/i, "iPhone 11 国行 无锁"],
+  [/\b(capa|capinha|case)\b/i, "手机壳"],
+  [/\b(pel[ií]cula|protetor de ecr[aã]|protetor de tela)\b/i, "钢化膜"],
+  [/\b(carregador)\b/i, "充电器"],
+  [/\b(cabo)\b/i, "数据线"],
+  [/\b(auriculares|fones|auscultadores)\b/i, "蓝牙耳机"],
+  [/\b(rel[oó]gio|smartwatch)\b/i, "智能手表"],
+  [/\b(port[aá]til|laptop)\b/i, "笔记本电脑"],
+  [/\b(tablet)\b/i, "平板电脑"],
+  [/\b(PlayStation\s*5|PS5)\b/i, "PS5"],
   [/\bairpods\s*pro\b/i, "AirPods Pro 正品"],
   [/\bapple\s*watch\b/i, "Apple Watch 国行"],
   [/\bmacbook\s*air\b/i, "MacBook Air 国行"],
@@ -34,12 +43,16 @@ function heuristicTranslateToZh(ptQuery: string): string {
     .trim();
 
   const wantsAccessory = userWantsAccessoryOrParts(ptQuery);
-  for (const [pattern, zh] of COMMON_TERM_MAP) {
-    if (pattern.test(clean)) {
-      return wantsAccessory ? clean : zh;
-    }
+  let remainder = clean;
+  const translated: string[] = [];
+  for (const [pattern, value] of COMMON_TERM_MAP) {
+    if (!pattern.test(remainder)) continue;
+    translated.push(wantsAccessory ? value.replace(/\s+国行\s+无锁/g, "") : value);
+    remainder = remainder.replace(pattern, " ").replace(/\s+/g, " ").trim();
   }
-  return clean || ptQuery.trim();
+
+  // Mantém modelo, capacidade, cor e termos originais ainda não mapeados.
+  return [...new Set([...translated, remainder])].filter(Boolean).join(" ") || ptQuery.trim();
 }
 
 function stripJsonCodeFence(raw: string): string {
@@ -213,7 +226,8 @@ export async function translateAndOptimizeXianyuQuery(ptQuery: string): Promise<
     "És um especialista em compras na plataforma chinesa Xianyu (Goofish).",
     "Converte a pesquisa de um cliente em Angola para uma query curta e eficaz em chinês simplificado (ou termos mistos usados na Xianyu como 'iPhone 13 国行 无锁').",
     "Regras:",
-    "- Se o cliente procura um telemóvel/equipamento inteiro sem pedir acessórios, inclui termos que priorizem versões desbloqueadas na China (ex.: 国行 无锁) e evita palavras de capa/peças.",
+    "- Preserva a marca, o modelo, números, capacidade, cor e tipo exacto de produto pedidos. Nunca substituas por um modelo parecido ou categoria diferente.",
+    "- Traduz termos de acessórios quando pedidos; só acrescenta 国行 无锁 a telemóveis quando o cliente não pediu acessórios.",
     "- Responde APENAS JSON válido no formato: {\"zhQuery\": \"...\"}.",
     `Pesquisa do cliente: "${ptQuery}"`,
   ].join("\n");

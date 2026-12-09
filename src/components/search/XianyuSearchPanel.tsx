@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -30,31 +30,29 @@ const RISK_FILTERS: Array<{ id: "ALL" | XianyuRiskLevel; label: string }> = [
 
 export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPanelProps) {
   const cfg = usePricingConfig();
-  const [data, setData] = useState<XianyuSearchResponse | null>(initialData);
-  const [loading, setLoading] = useState<boolean>(Boolean(query.trim()) && !initialData);
-  const [error, setError] = useState<string | null>(null);
+  const normalizedQuery = query.trim().toLocaleLowerCase("pt-PT").replace(/\s+/g, " ");
+  const [searchResult, setSearchResult] = useState<{
+    query: string;
+    data: XianyuSearchResponse | null;
+    error: string | null;
+  }>({ query: "", data: null, error: null });
   const [riskFilter, setRiskFilter] = useState<"ALL" | XianyuRiskLevel>("ALL");
   const [sortBy, setSortBy] = useState<"relevance" | "price-asc" | "price-desc">("relevance");
 
+  const hasMatchingInitialData = Boolean(initialData && initialData.normalizedQuery === normalizedQuery);
+  const data = hasMatchingInitialData
+    ? initialData
+    : searchResult.query === normalizedQuery
+      ? searchResult.data
+      : null;
+  const error = searchResult.query === normalizedQuery ? searchResult.error : null;
+  const loading = Boolean(normalizedQuery && !data && !error);
+
   useEffect(() => {
     const trimmed = query.trim();
-    if (!trimmed) {
-      setData(null);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (initialData && initialData.normalizedQuery === trimmed.toLocaleLowerCase("pt-PT").replace(/\s+/g, " ")) {
-      setData(initialData);
-      setLoading(false);
-      setError(null);
-      return;
-    }
+    if (!trimmed || hasMatchingInitialData) return;
 
     let cancelled = false;
-    setLoading(true);
-    setError(null);
 
     fetch(`/api/search/xianyu?q=${encodeURIComponent(trimmed)}`)
       .then(async (res) => {
@@ -63,35 +61,29 @@ export function XianyuSearchPanel({ query, initialData = null }: XianyuSearchPan
         if (!res.ok && res.status !== 403) {
           throw new Error(json.error || "Não foi possível pesquisar na Xianyu.");
         }
-        setData(json);
+        setSearchResult({ query: normalizedQuery, data: json, error: null });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Erro ao consultar a Xianyu.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setSearchResult({
+          query: normalizedQuery,
+          data: null,
+          error: err instanceof Error ? err.message : "Erro ao consultar a Xianyu.",
+        });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [query, initialData]);
+  }, [query, normalizedQuery, hasMatchingInitialData]);
 
-  const filteredItems = useMemo(() => {
-    const items = data?.items ? [...data.items] : [];
-    const byRisk =
-      riskFilter === "ALL" ? items : items.filter((item) => item.riskLevel === riskFilter);
-
-    if (sortBy === "price-asc") {
-      byRisk.sort((a, b) => a.priceCny - b.priceCny);
-    } else if (sortBy === "price-desc") {
-      byRisk.sort((a, b) => b.priceCny - a.priceCny);
-    } else {
-      byRisk.sort((a, b) => b.relevanceScore - a.relevanceScore);
-    }
-    return byRisk;
-  }, [data?.items, riskFilter, sortBy]);
+  const items = data?.items ? [...data.items] : [];
+  const filteredItems = riskFilter === "ALL"
+    ? items
+    : items.filter((item) => item.riskLevel === riskFilter);
+  if (sortBy === "price-asc") filteredItems.sort((a, b) => a.priceCny - b.priceCny);
+  else if (sortBy === "price-desc") filteredItems.sort((a, b) => b.priceCny - a.priceCny);
+  else filteredItems.sort((a, b) => b.relevanceScore - a.relevanceScore);
 
   if (!query.trim()) {
     return (

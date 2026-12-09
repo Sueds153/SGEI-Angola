@@ -48,13 +48,14 @@ export function ProductDetail({ product }: { product: NormalizedProduct }) {
   const priceCfg = usePricingConfig();
   const [adding, setAdding] = useState(false);
   const [liked, setLiked] = useState(false);
+  const productCurrency = ((product as any).originalCurrency || product.currency || "USD") as SupportedCurrency;
 
   // Track ViewContent when product loads
   useEffect(() => {
     if (product.originalPriceUsd != null) {
       trackViewContent(product.originalPriceUsd, productCurrency, product.slug, product.name);
     }
-  }, [product.slug]);
+  }, [product.originalPriceUsd, productCurrency, product.slug, product.name]);
 
   const variantsForColor = useMemo(() => {
     if (!selectedColor) return product.variants;
@@ -78,8 +79,6 @@ export function ProductDetail({ product }: { product: NormalizedProduct }) {
   }, [product.variants, selectedColor, selectedSize]);
 
   const variantAvailable = selectedVariant?.available !== false;
-
-  const productCurrency = ((product as any).originalCurrency || product.currency || "USD") as SupportedCurrency;
 
   const pricing = useMemo(() => {
     if (!priceCfg || product.originalPriceUsd == null) return null;
